@@ -492,9 +492,14 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   - GitHub: `https://github.com/maximumchar/tiles-phone` (private, `main` pushed).
   - Emulator: `emulator-5554` (`Medium_Phone_API_37.0`, boosted to 4 cores / 4 GB RAM) capturing verification screenshots (`task-143`).
   - Real phone: `00120647Y003635` untouched, bootloader LOCKED.
+- **Emulator verification (`v3-start.png`, `v3-allapps.png`, `v2-allapps.png` = Settings pivot, `v3-action.png`):**
+  - **Boosted 4-core/4 GB emulator succeeded:** `5.1s` cold launch, ZERO crashes, live-tile 3D flips caught mid-perspective (`messaging` & `calendar`), `SETTINGS / system apps` pivot + sharp `On/Off` switches + 5×4 20-accent grid + `All Apps` alphabetical list with accent square glyphs & letter headers all render cleanly!
+  - **3 minor visual polish items spotted on screenshots (fix next):**
+    1. Small `mail` tile count badge `1` slightly overlaps the envelope glyph top-right corner.
+    2. Bottom-middle gap under `calculator` + `files` (row 9 cols 2–3 empty — add 2 more small tiles or rearrange).
+    3. `All Apps` letter header glyph (`c`, `d`, `g`, `m`) sits slightly close to bottom border; top header strip (`action center ▾`) tap target sits slightly below `y=130` due to status-bar inset (`v3-action.png` tapped Start instead).
 - **Exact next steps:**
-  1. Inspect `v2-start.png`, `v2-start-2.png`, `v2-settings.png`, `v2-allapps.png` from `task-143` once complete; fix any visual/layout/spacing/contrast issues vs `reference/set-a-wp81/`!
-  2. Install and test `app-debug.apk` on the real CMF Phone 1 (`-s 00120647Y003635`) ONLY after emulator screenshots look crisp — verify 120 Hz animation feel and tune timings!
-  3. Capture mid-animation frames (using `0.25x` slow-mo mode + `screenrecord`) on the emulator to verify the exact `88°` left-edge tile-position-aware launch & return swing matches `ZTOS Best Windows Phone Recreation.mp4`!
-  4. Begin Phase 1/2 next features: tile edit mode (shrink, unpin, resize S/M/W, drag-reorder), persistence (`DataStore`), live-tile real photo background with parallax, letter jump grid in All Apps, and real **Sideport (MIT)** fork planning for `:a11y-engine`.
-  5. Update this Section 14 log after the next prompt!
+  1. Fix the 3 minor visual polish items above + capture Action Center & `0.25x` slow-mo mid-exit `88°` launch-swing screenshots on the emulator.
+  2. Install and test `app-debug.apk` on the real CMF Phone 1 (`-s 00120647Y003635`) ONLY after emulator polish looks crisp — verify 120 Hz animation feel and tune timings!
+  3. Build Phase 1/2 next features: tile edit mode (shrink, unpin, resize S/M/W, drag-reorder), persistence (`DataStore`), photo background with parallax, letter jump grid in All Apps, and **Sideport (MIT)** fork into `:a11y-engine`.
+  4. Update this Section 14 log after the next prompt!
