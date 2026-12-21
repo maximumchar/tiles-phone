@@ -1,0 +1,23 @@
+# Gradle & Android build artifacts
+.gradle/
+build/
+**/build/
+local.properties
+*.apk
+*.aab
+*.iml
+.idea/
+.cxx/
+
+# macOS
+.DS_Store
+
+# Private reference captures (never commit copyrighted screenshots/recordings)
+reference/set-a-wp81/*
+reference/set-b-w10tp/*
+reference/recordings/*
+!reference/**/.gitkeep
+
+# Local temp shots & logs
+emulator-shot.png
+*.log

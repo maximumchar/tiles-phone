@@ -1,0 +1,42 @@
+# Decisions Log (`docs/DECISIONS.md`)
+
+Record non-obvious architectural, device, and design decisions here with date and evidence.
+
+## 2026-12-21 — Phase 0 kickoff & device verification
+
+1. **Workspace location:** `/Users/ashishdulapalli/tiles-phone/` (git repo, `main` branch). Working name `Tiles`; avoid "Metro", "Windows", "Windows Phone", "Microsoft", "Segoe" in shipped names/strings/assets.
+2. **Real device bootloader is LOCKED (correction to original plan):**
+   - Verified via ADB:
+     - `ro.boot.verifiedbootstate=green`
+     - `ro.boot.flash.locked=1`
+     - `ro.boot.vbmeta.device_state=locked`
+   - Decision: **Keep bootloader locked, never root, never flash.** Build purely as Layer A on stock Nothing OS.
+3. **Device OS is Nothing OS 4.1 (Android 16 / SDK 36):**
+   - `ro.nothing.version.id=4.1`, `ro.build.display.id=B4.1-261028-1606`, `ro.build.id=BP2A.250605.031.A3`, security patch `2026-11-01`.
+   - Stock Android 17 is not shipping for CMF Phone 1 (`tetris`) [S].
+   - Decision: Compile Layer A against **`compileSdk = 36`**, keep APIs compatible with API 37.
+4. **Stock camera preserved:**
+   - `com.nothing.camera` v`16.1.00.93.20` (`versionCode=161009320`, `minSdk=34`, `targetSdk=36`).
+   - Decision: Never remove, replace, or modify its data or permissions. Always launch in Original mode.
+5. **Existing third-party launcher & accessibility service observed:**
+   - Default HOME: `bitpit.launcher/.ui.HomeActivity` (Niagara Launcher).
+   - Enabled a11y service: `org.kde.kdeconnect_tp/org.kde.kdeconnect.KdeConnectAccessibilityService` (`accessibility_enabled=1`).
+   - Implication: Gives us an immediate baseline to check FamApp (`com.fampay.in`) and UPI apps (`GPay`, `BHIM`, `super.money`, `Paytm`) against both a custom launcher and an active accessibility service.
+6. **Build JDK pinned to JDK 21 (JBR 21.0.11):**
+   - Host default `java` is Temurin 25.0.4.1, which is incompatible/untested with cached Gradle 8.11.1.
+   - Decision: Use `/Users/ashishdulapalli/Library/Java/JavaVirtualMachines/jbr-21.0.11/Contents/Home` for all Gradle builds.
+7. **Host build scope (MacBook Air M5, 16 GB RAM, 67 GB free disk):**
+   - Great for Layer A + Android Emulator (Hypervisor.Framework accel verified).
+   - Not enough RAM/disk for local AOSP Layer B builds (requires Linux, 32+ GB RAM, 300+ GB disk).
+8. **Handoff logging policy:**
+   - Per human request, `/Users/ashishdulapalli/tiles-phone/plan.md` §14 is updated after **every prompt** and stays completely self-contained.
+9. **Verified Android 16 restricted-settings appop:**
+   - Confirmed directly on device: `ACCESS_RESTRICTED_SETTINGS` (not `RESTRICTED_SETTINGS_ALLOWED`).
+
+## Open decisions (waiting on human)
+- Tile grid width: 4 small cells across (WP 8.0) vs 6 small cells across (WP 8.1 large-screen mode).
+- Sideport reuse: fork MIT logic vs clean rewrite.
+- Private use only vs public release later.
+- Whether to install `cmdline-tools` + Android 16 (`android-36`) emulator image vs using existing `Medium_Phone_API_37.0` (API 37, same `1080×2400` @ `420 dpi` screen).
+- Tall-screen (20:9 = 1066.67 WP units vs 800) strategy: more tile rows (preferred) vs extra breathing room.
+- Post-10051 optional features (tile transparency slider, wider color palette, swipe-between-songs): keep off for good vs Phase 9 optional.

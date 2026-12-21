@@ -1,0 +1,412 @@
+# Tiles (CMF Phone 1) — Master Plan & Handoff
+
+> **READ THIS FIRST (FOR EVERY NEW AGENT / CONVERSATION)**
+>
+> - **Workspace root:** `/Users/ashishdulapalli/tiles-phone/` (put ALL project files here; do not scatter files into `~/Downloads`, Desktop, or `/tmp`).
+> - **Original untouched plan copy:** `/Users/ashishdulapalli/tiles-phone/docs/ORIGINAL_PLAN.md` (originally from `/Users/ashishdulapalli/Downloads/Metro Phone Plan.md`).
+> - **MANDATORY HANDOFF RULE (HUMAN REQUIREMENT):** After **every single prompt**, update the **"14. Handoff & Session Log"** section at the bottom of THIS file (`plan.md`) with:
+>   1. What you did (files created/edited, commands run).
+>   2. What worked (verified results, exact values).
+>   3. What failed / gotchas discovered.
+>   4. What **NOT** to do (dead ends, wrong assumptions, traps).
+>   5. Exact current state & git status.
+>   6. What to do next (specific, actionable).
+>   The human only passes `plan.md` to new conversations when switching accounts/limits, so `plan.md` must stay completely self-contained.
+> - **Current Phase:** **Phase 0 — Setup, safety, and measurements** (in progress; waiting on human answers to Phase 0 questions + banking tolerance check + reference captures + confirmation to scaffold the Gradle repo).
+> - **CRITICAL REAL-DEVICE CORRECTIONS (2026-12-21, measured via ADB):**
+>   - **Bootloader is LOCKED** (`ro.boot.verifiedbootstate=green`, `ro.boot.flash.locked=1`, `ro.boot.vbmeta.device_state=locked`). Earlier text said "already unlocked (human-reported)" — **that was wrong on the actual phone.** Do NOT unlock it (it wipes the phone!).
+>   - **Nothing OS version is `4.1`**, not `4.0` (`ro.nothing.version.id=4.1`, `ro.build.display.id=B4.1-261028-1606`, Android 16 / SDK 36, security patch `2026-11-01`).
+>   - **Active default launcher is already third-party:** `bitpit.launcher/.ui.HomeActivity` (Niagara Launcher). Stock launcher `com.nothing.launcher` is also installed.
+>   - **An accessibility service is already enabled:** `org.kde.kdeconnect_tp/org.kde.kdeconnect.KdeConnectAccessibilityService` (`accessibility_enabled=1`).
+>   - **Stock camera (DO NOT TOUCH):** `com.nothing.camera` v`16.1.00.93.20` (`versionCode=161009320`, `minSdk=34`, `targetSdk=36`).
+>   - **Must-work UPI/payment apps found installed:** `com.fampay.in` (FamApp — top priority), `com.google.android.apps.nbu.paisa.user` (GPay), `in.org.npci.upiapp` (BHIM), `money.super.payments` (super.money), `net.one97.paytm` (Paytm).
+>   - **Host machine:** MacBook Air, Apple M5 (`arm64`), 16 GB RAM, **67 GB free disk** — suitable for **Layer A + Android Emulator** (Hypervisor.Framework accel works). **NOT** suitable for local Layer B AOSP builds (plan requires 32+ GB RAM, 300+ GB disk, Linux).
+>   - **JDK gotcha:** Default shell `java` is Temurin **25.0.4.1**, but Gradle 8.11.1 (cached) needs **JDK 21**. Use JBR 21: `/Users/ashishdulapalli/Library/Java/JavaVirtualMachines/jbr-21.0.11/Contents/Home`.
+
+---
+
+# Project Plan: Tile-Based "Metro" OS for the CMF Phone 1
+
+Working name: **Tiles** (placeholder). Do not use "Metro", "Windows", "Windows Phone", "Microsoft", "Segoe", or the four-pane Windows logo anywhere in names, strings, icons, or assets.
+
+This is the single master plan. It replaces `METRO_ANDROID_PLAN.md` and folds in `SIDEKICK_ANALYSIS.md` (the analysis of Sidekit/Sideport).
+
+Evidence tags used below:
+- **[S]** sourced: read from a page fetched while writing this plan (links in Appendix A).
+- **[R]** recalled from memory, not verified. The agent must verify before relying on it.
+- **[M]** must be measured on the actual phone or from reference captures.
+- **[V]** taken from the human's own reference video (a transcript the human supplied); it reflects the human's taste and observations, so treat it as requirements, not as measured specs.
+- **[S]** may also point to preview-build coverage listed in Appendix A.
+
+---
+
+## 0. Rules for the agent (read first)
+
+1. Work phase by phase. Do not start a phase until the previous phase's acceptance criteria are met and the human confirms.
+2. **Hard stops needing explicit human approval every time:** unlocking the bootloader (it wipes the phone), any `fastboot flash`/`fastboot erase`, factory resets, anything touching the modem/baseband/persist partitions, installing a ROM. Never do these on assumption.
+   - The human has approved experimenting on their **primary phone** (they have no second phone) and will **not accept a replacement camera app**. This approval covers Layer A work: installing and uninstalling our apps, setting the launcher as default, enabling the accessibility service and notification access. It does **not** cover unlocking, flashing, or wiping; those still need approval each time, plus the ROM trial protocol in section 8.0.
+   - Never remove or replace the stock Nothing camera app, and never touch its data or the camera permissions of other apps.
+   - **Never root the phone** (no Magisk, no patched boot images, no root-hiding tools). **Bootloader is actually LOCKED** (verified 2026-12-21 via `getprop`); leave it locked. Banking apps must keep working.
+   - **Must-work apps: FamApp (top priority) and the human's UPI apps.** Any change that stops one of them from opening, logging in, or paying is rolled back or put behind an exclusion before anything else continues. Never hide or fake the accessibility service from these apps; if one refuses to run with it enabled, turn the service off visibly (see Phase 5, payment-safe mode).
+3. Do not invent Android APIs, manifest attributes, build flags, partition names, or fastboot commands. Check current docs (developer.android.com, source.android.com) or the device's own repos. If unsure, say so and propose how to verify.
+4. **Never invent design numbers.** Every Metro measurement used in code must be tagged [S], [R]-then-verified, or [M] in `docs/DESIGN_SPEC.md`, with its source. If a number cannot be sourced or measured, ask the human for a reference screenshot.
+5. Develop in an emulator first (section 2.2). On an emulator you can take your own screenshots and read logs with `adb`; do that instead of asking the human. You cannot see the real phone: when something needs on-phone or visual checking there, stop and give the human exact steps and what to send back (screenshots, `adb logcat`).
+6. Commit small and often; every commit builds. Keep `docs/DECISIONS.md` (non-obvious choices and why) and `docs/LICENSES.md` (every dependency, asset, and code snippet with its license).
+7. Ask before choosing: which Windows Phone version to match, the target Android base, app list, anything needing a paid service.
+8. **Update `plan.md` Section 14 (Handoff & Session Log) after every single prompt** (what was done, what worked, what failed, what NOT to do, current state, and exact next steps). Keep `plan.md` completely self-contained so any future conversation can pick up seamlessly from `plan.md` alone.
+
+---
+
+## 1. Goal and fidelity target
+
+Make the CMF Phone 1 look and behave as close as possible to a real Windows Phone, in this priority order: (1) look, (2) motion, (3) interaction model, (4) first-party app set.
+
+**Reference target: the "ideal Windows 10 Mobile" (the hybrid).** The human's goal is what the Windows 10 *technical preview* promised: the look, motion, and consistency of **Windows Phone 8.1**, plus the best *capabilities* that Windows 10 Mobile added. The guiding rule is:
+
+> **Windows 10's capabilities, wearing Windows Phone 8.1's skin.**
+
+Anything Windows 10 Mobile added is built in the 8.1 visual language (lowercase page titles, pivots and panoramas, app bar, tile flip motion, 8.1 tile spacing), never in the 10-style hamburger-menu, Android-like look. Dark theme by default. Use WP 8.0 details where 8.1 isn't documented.
+
+The target comes from the human's own point of view (a video comparing the two, summarized below) and from press coverage of the preview builds. **Confirmed by the human: the ideal is the preview builds closest to Windows Phone 8.1, meaning the earliest ones.** In this plan that is the **first preview (build 9941) as the anchor, and the second preview (build 10051) as the upper limit.** Features that first appeared in later builds (the 10080 build and after) are **optional extras, off by default, and not part of the v1 fidelity target.** The agent must not drift toward the final Windows 10 Mobile look when filling gaps; when in doubt, choose what 8.1 did.
+
+### 1.1 Hybrid feature table
+
+Source tags: **[V]** = from the human's reference video transcript; **[S]** = sourced from preview-build coverage (links in Appendix A); **[R]** = recalled, verify; **[M]** = measure from captures.
+
+**Keep from Windows Phone 8.1 (these define the look and feel)**
+| Item | Detail | Source |
+| --- | --- | --- |
+| Clean, personal look | Not corporate or "boring work device"; colorful, personality-driven | [V] |
+| Consistent UI everywhere | System and first-party apps all use the swipe (pivot/panorama) interface, not a mix of styles | [V] |
+| Tile spacing | The 8.1 spacing (slightly larger than Windows 10 Mobile's); looks good even with a plain solid-color Start | [V] |
+| Solid-color Start | Must look good with an accent color and *no* background image | [V] |
+| Launch animation | Opening an app flips the tiles away, **dynamically, based on where the tapped tile is**, then the app appears; leaving an app flips tiles back, again relative to the app's tile. Windows 10 Mobile's plain zoom to screen center is the thing to avoid, including its splash-screen detour | [V] |
+| Tile flip personality | Live tiles flip and animate as a core part of the UI | [V] |
+| Pivot and panorama navigation | Used in the system apps (calendar, battery, settings and so on) | [V] |
+
+**Take from Windows 10 Mobile / the technical preview (capabilities, in 8.1 style)**
+| Item | Detail | Source |
+| --- | --- | --- |
+| Background image behind Start | Full-size photo behind tiles, as a choice next to solid color | [S] first preview |
+| Tile transparency slider | **Optional, off by default.** Slider that makes Start tiles more or less transparent. First seen in build 10080, later than the human's ideal; add in Phase 9 only if asked | [S] later preview |
+| Wider color palette | **Optional, off by default.** More colors than the 20 accents of 8.1 (exact list [M]). First seen in build 10080; v1 uses the 20 accents | [S] later preview |
+| Redesigned Action Center | Interactive notifications (dismiss an alarm, inline reply by text or voice); collapsed row of quick actions plus an expanded view with up to three rows (8.1 had four programmable quick actions) | [S] first preview |
+| Denser Settings | Reorganized, denser, easier-to-scan layout, **but inside the 8.1 pivot chrome**, because the preview's Settings was noted as feeling different from the rest of the OS | [S] first preview |
+| Keyboard improvements | Virtual cursor "nubbin" for moving through text; period, comma, and emoji keys on the first page; language switch by press-and-hold on the &123 key | [S] first and second preview |
+| Dictation | Live speech-to-text with automatic punctuation | [S] first preview |
+| App switcher | Hold Back to open; grid layout on large phones; up to 15 recent apps; works in landscape | [S] second preview |
+| Messaging, Phone, People refresh | New visual design (in 8.1 style); voice-call button in the conversation's app bar | [S] second preview |
+| Mail and Calendar | Combined app with email/calendar toggle; customizable swipe gestures on mail | [S] second preview |
+| Photos | Single view of local photos and cloud photos; tile picks up the theme color and shows pictures | [S] first and second preview |
+| Music Now Playing | **Optional, off by default.** Swipe between songs. First seen in build 10080 | [S] later preview |
+| Store | **Out of v1 scope.** The new Store design came in build 10080; an app browser or F-Droid-style front end can be revisited later if the human asks | [S] later preview |
+| More expandable Start | Windows 10 Mobile let users expand tiles/spacing in ways 8.1 did not; the video's wording is ambiguous, so confirm what the human means | [V, ambiguous] |
+
+**Reject from Windows 10 Mobile (do not copy)**
+- The Android-like icon-and-launcher look, hamburger-menu apps, mixed visual styles between apps [V].
+- Corporate, flat-gray, "work device" styling [V].
+- Zoom-to-center app launch and exit [V].
+- Tighter tile spacing [V].
+- Bugs introduced by unnecessary features [V]: every added capability needs a stability test.
+
+**Fidelity definition:** a person shown a screenshot or screen recording of Tiles next to the reference should have trouble telling them apart at a glance, and every screen should feel like part of one OS. Each phase has a fidelity check (section 9).
+
+**Honest limit:** third-party apps keep their own layouts. Re-rendering (section 7) gets the popular ones close; the rest get Metro system chrome, font, and transitions around untouched app content. The consistency the human values (the same swipe UI everywhere) is therefore only fully achievable for our first-party apps and the re-rendered ones.
+
+---
+
+## 2. Target device: CMF Phone 1 (codename `tetris`)
+
+Facts (measured via ADB on 2026-12-21 unless tagged otherwise):
+- Model / Product / Device: `A015` / `TetrisIND` / `Tetris` (`Nothing`, board `Tetris`, hardware `mt6878`, CPU ABI `arm64-v8a`) **[M, verified 2026-12-21]**.
+- SoC MediaTek Dimensity 7300, **8 GB RAM** (`7.2G` usable), **128 GB storage** (`108G` `/data`, `23G` free), microSD slot, 5000 mAh battery **[M for RAM/storage; S for SoC/SD/battery]**.
+- Stock software: **Android 16 (SDK 36)**, **Nothing OS 4.1** (`ro.nothing.version.id=4.1`, `ro.build.display.id=B4.1-261028-1606`, `ro.build.id=BP2A.250605.031.A3`, security patch `2026-11-01`), fingerprint `Nothing/TetrisIND/Tetris:16/BP2A.250605.031.A3/2610281606:user/release-keys` **[M, verified 2026-12-21]**.
+- Display: **1080×2400**, density **420 dpi** (`2.625` px/dp), refresh rates **60.0 Hz / 120.00001 Hz** (active mode `2` = 120 Hz), display cutout top inset **`106 px`** (`Rect(454, 0 - 540, 106)`), rounded corners radius **`96 px`** all four corners, HDR types `[2, 3, 4]`, physical DPI `330.506 × 411.891` **[M, verified 2026-12-21]**. AMOLED means a black dark theme saves battery; make dark the default.
+- Aspect ratio is 20:9 (`1080×2400`), far taller than Windows Phone's 15:9 or 16:9. Start and list screens get extra rows. Design for that explicitly (section 4.12).
+- Navigation mode: `2` (gesture navigation) **[M, verified 2026-12-21]**.
+- **Bootloader state (VERIFIED 2026-12-21): LOCKED!**
+  - `ro.boot.verifiedbootstate=green`
+  - `ro.boot.flash.locked=1`
+  - `ro.boot.vbmeta.device_state=locked`
+  - `ro.boot.slot_suffix=_b`, `ro.boot.dynamic_partitions=true`, `ro.crypto.state=encrypted`
+  - *(Note: earlier plan said "already unlocked (human-reported)" — that is FALSE on the connected device. Do NOT unlock.)*
+- **Pre-existing launcher & accessibility state (2026-12-21):**
+  - Default launcher: `bitpit.launcher/.ui.HomeActivity` (Niagara Launcher). Stock `com.nothing.launcher` also present.
+  - Enabled accessibility service: `org.kde.kdeconnect_tp/org.kde.kdeconnect.KdeConnectAccessibilityService` (`accessibility_enabled=1`).
+- **Stock camera:** `com.nothing.camera` v`16.1.00.93.20` (`versionCode=161009320`, `minSdk=34`, `targetSdk=36`). **Never touch.**
+- **Detected UPI/payment packages:** `com.fampay.in` (FamApp), `com.google.android.apps.nbu.paisa.user` (GPay), `in.org.npci.upiapp` (BHIM), `money.super.payments` (super.money), `net.one97.paytm` (Paytm).
+
+Custom-ROM state (as of Dec 2026) [S: thecustomrom.com]:
+- No LineageOS listing for `tetris`.
+- Community builds exist: VoltageOS (Android 17, build Nov 13 2026), BlissRoms (Android 17), Evolution X (Android 16), and /e/OS (Android 16, marked official).
+- Kernel source mirror (unofficial account on gitea) is Android common kernel 6.1 line with MediaTek BSP, last merged for Nothing OS 2.6 [S]. Nothing also has a GitHub org (NothingOSS).
+- Bootloader unlock procedure on this phone [S: /e/ install page]: enable OEM unlocking in Developer options, `adb reboot bootloader`, `fastboot flashing unlock` (approve with Volume Up), then `fastboot flashing unlock_critical`, then reboot. **It wipes the phone.** /e/ lists the bootloader as not lockable with their ROM.
+
+Decision: **build over the existing Nothing OS 4.1 (Android 16) with Layer A. Leave the bootloader LOCKED, do not root, and do not flash anything.** The human wants the stock Nothing camera preserved (section 2.1) and relies on banking apps. A ROM only comes back into play at the Phase 7 gate, under the 8.0 trial protocol (and note unlocking would wipe the phone!).
+
+**Android version target (decided by the human): Android 17 preferred for Layer B, Android 16 as the fallback.**
+- Stock Nothing OS 4.1 (Android 16) is the last major OS update for CMF Phone 1 [S].
+- Layer A (stock phone) runs on **Android 16** (compile against API 36, avoid APIs newer than needed, keep compatible with API 37).
+
+### 2.1 Development base
+
+**DECISION (human constraint, Dec 2026): the stock Nothing camera must be preserved.** Default: **build and run Layer A on stock Nothing OS 4.1 (Android 16), and do not unlock the bootloader.**
+- In Layer A the stock camera (`com.nothing.camera`) stays untouched: it gets a tile, opens in Original mode (never re-rendered), and keeps working normally.
+- Layer B (custom ROM) stays optional and gated on Phase 7 + section 8.0 protocol.
+- **Alternative path (NOT the default):** Phase 1.5 ROM bring-up before launcher/a11y work — only if the human gives up the stock camera or acquires a second phone.
+
+### 2.2 Emulator first, phone second
+
+Flow: build and test in emulators; put things on the phone only after the emulator passes.
+- **Layer A is an app (APK).** Installing it is reversible with no unlock, flash, or wipe.
+- **Host environment (measured 2026-12-21):**
+  - MacBook Air, Apple M5 (`arm64`), 16 GB RAM, 67 GB free disk.
+  - Android SDK: `/Users/ashishdulapalli/Library/Android/sdk`
+    - `platforms/android-36`, `platforms/android-37.0`
+    - `build-tools/34.0.0`, `build-tools/36.0.0`
+    - `platform-tools` (`adb`, `fastboot`)
+    - `emulator` v`37.2.13.0` (`Hypervisor.Framework OS X Version 27.3` accel OK!)
+    - `system-images/android-37.0/google_apis_playstore/arm64-v8a/`
+    - **Missing (optional to add for API 36 AVD):** `cmdline-tools` and `system-images/android-36/google_apis_playstore/arm64-v8a/`
+  - Existing AVD: `Medium_Phone_API_37.0` (`1080×2400`, `420 dpi`, `arm64-v8a`, `hw.cpu.ncore=1`, `hw.ramSize=2048` — matches real phone screen dimensions/density, runs API 37 / Android 17).
+  - JDKs: Temurin `25.0.4.1` (default — **do NOT use for Gradle 8.11.1!**), JetBrains Runtime **`21.0.11`** at `/Users/ashishdulapalli/Library/Java/JavaVirtualMachines/jbr-21.0.11/Contents/Home` (**use this!**).
+  - Cached Gradle wrapper: `gradle-8.11.1-bin` in `~/.gradle/wrapper/dists`.
+  - Helper script: `/Users/ashishdulapalli/tiles-phone/scripts/emulator-shot.sh`.
+
+Rules:
+1. Match the branch for any future Layer B work.
+2. Emulator pass is not a phone pass: judge frame times (60 fps min, 120 Hz target), touch feel, haptics, real-app accessibility trees, and battery on the real phone.
+3. Screen profile matches `1080×2400` @ `420 dpi` (real phone).
+4. Hardware acceleration is ON (Hypervisor.Framework verified).
+5. Some third-party apps refuse emulators; test them on the real phone.
+
+---
+
+## 3. What each layer can and cannot do
+
+| Capability | Layer A (app on stock Nothing OS 4.1) | Layer B (custom ROM) |
+| --- | --- | --- |
+| Start screen, live tiles, All Apps list | Yes (as the home app) | Yes, built in |
+| System font Selawik everywhere | Only inside our own screens | Yes, system-wide |
+| Lock screen | No (system-owned) | Yes |
+| Status bar / notification shade / Action Center | No. Can only build an in-launcher notifications screen | Yes |
+| Navigation bar (Back, Start, Search buttons) | Partly: hide Android's with gesture navigation and draw our own bar inside our screens | Yes |
+| Turnstile/swivel/slide transitions for every app | Only our screens and re-rendered apps | Yes, framework-level |
+| Third-party apps look like Metro | Re-render popular apps through accessibility; others stay as-is | Same, plus virtual-display options and system-signed service |
+| Keyboard | Yes (custom IME, user enables it) | Yes, default |
+| Banking/UPI apps | Risk: some apps block when an accessibility service is on | Risk: unlocked bootloader and Play Integrity |
+
+---
+
+## 4. Design specification ("the Metro bible")
+
+Working spec lives in `/Users/ashishdulapalli/tiles-phone/docs/DESIGN_SPEC.md` (skeleton created 2026-12-21).
+
+### 4.1 Units and scale
+- Design in **WP units**: 1 unit = WP 480-wide logical pixel [R].
+- On CMF Phone 1 (`1080×2400` @ `420 dpi`): **fit-width scaling** `unit = 1080 / 480 = 2.25 px/unit` (`2.25 / 2.625 = 0.85714 dp/unit`) [M-derived].
+- Total height in WP units: `2400 / 2.25 = 1066.67 units` (~266.67 extra units over WP's 800-unit screen). Top display cutout `106 px = 47.11 WP units`; corner radius `96 px = 42.67 WP units`.
+- Touch targets: recommended 9 mm, minimum 7 mm, minimum spacing 2 mm, visual size 60–100% of target [S].
+
+### 4.2 Grid and margins [S]
+- Left margin 12 or 24 units; content, titles, and headers align to it; right margin matches if used.
+- Spacing is a multiple or subdivision of 12 units.
+- Official debug grid (MetroGridHelper): 25×25-unit squares inside 24 units of padding, 12 units apart. **Build as a debug overlay.**
+- Scrollable content ends with 95 units of bottom padding.
+- Default WP 8 page template values: title panel margin `12,17,0,28`; page title margin `9,-7,0,0`; content panel margin `12,0,12,0` [R, verify].
+
+### 4.3 Typography
+- Use **Selawik** (Microsoft open-source Segoe-metric-compatible font, **SIL OFL 1.1**, verified 2026-12-21): `selawkl.ttf` (Light 300), `selawksl.ttf` (Semilight 350), `selawk.ttf` (Regular 400), `selawksb.ttf` (Semibold 600), `selawkb.ttf` (Bold 700). Fallback: Open Sans.
+- Official size resources [S] in WP units (`pt = units × 0.75`): Small 18.667 (14pt), Normal 20 (15pt), Medium 22.667 (17pt), MediumLarge 25.333 (19pt), Large 32 (24pt), ExtraLarge 42.667 (32pt), ExtraExtraLarge 72 (54pt), Huge 186.667 (140pt).
+- Styles [S]: Title1 = Semilight at ExtraExtraLarge; also Title2, Title3, Normal, Subtle, Small, Large, ExtraLarge, Huge, GroupHeader, Accent, Contrast.
+- Rules [S]: minimum font 15pt; **page titles lowercase; section titles ALL UPPERCASE**; list item text at least 12 units tall. Enforce case in composables.
+
+### 4.4 Color
+- WP 8 20 accents [S]: Lime `A4C400`, Green `60A917`, Emerald `008A00`, Teal `00ABA9`, Cyan `1BA1E2`, Cobalt `0050EF`, Indigo `6A00FF`, Violet `AA00FF`, Pink `F472D0`, Magenta `D80073`, Crimson `A20025`, Red `E51400`, Orange `FA6800`, Amber `F0A30A`, Yellow `E3C800`, Brown `825A2C`, Olive `6D8764`, Steel `647687`, Mauve `76608A`, Taupe `87794E`.
+- Theme color roles [S]: Background, Foreground, Chrome, Subtle, ContrastBackground, ContrastForeground, Accent, Disabled, Semitransparent. Exact dark/light hex values: **[M]** from reference captures. Dark background is black-based; avoid pure `#000000` or `#FFFFFF` as a *tile* background [S].
+
+### 4.5 Start screen and tiles
+- Tile templates [S]: Flip, Iconic, Cycle. Sizes: Small, Medium, Wide. Start Medium, resizable to Small; Wide optional [S].
+- Medium = 2×2 small cells, Wide = 4×2 small cells, gaps = 12 units [R]. WP 8.0 = 4 cells across; WP 8.1 = 6-cell mode on large screens [R]. Prototype both on 1080-wide screen.
+- Rules [S]: no rounded corners, no 3D; Flip/Cycle tiles show theme color through transparent logo space; Iconic may use brand color; Count badge on all tiles; wide only for content updated at least weekly.
+- Behaviors [R]: staggered random live-tile flips, press-tilt, long-press edit mode, drag to reorder, arrow button to All Apps.
+- Start backgrounds (hybrid): (1) solid accent color with 8.1 spacing [V]; (2) full-size photo behind tiles with parallax [S]. Optional (off by default, post-10051): transparency slider, wider palette.
+- Tile spacing token matches 8.1 (not 10 Mobile tighter spacing) [V].
+- All Apps list [R]: alphabetical, letter group headers, jump grid, accent square + white glyph icon, search button.
+- Names on tiles lowercase [R, verify].
+
+### 4.6 Pivot and Panorama [S]
+- Pivot: ≥2 pages. Panorama: ≤5 sections, portrait only, wraps around, never nest Pivot↔Panorama, no panning controls inside.
+- Parallax speeds: title slower than content, background slowest, sections 1:1 with finger. App Bar minimized on panorama. App Bar height: **[M]**.
+
+### 4.7 Motion
+- **Signature app launch & exit [V]:** tapping a tile flips *other* tiles away dynamically based on the tapped tile's position, then app appears at that tile's position; exit reverses relative to that tile. NO zoom-to-center or splash-screen detour. Exact angles/stagger/durations/easing: **[M]** from reference recordings + WP Toolkit source.
+- Page transitions [S]: Turnstile, Swivel, Slide, Tilt. No color change for touch feedback [S].
+- Progress indicators: dotted-line style [R].
+
+### 4.8–4.12 System chrome, Keyboard, Settings/dialogs, Sound/haptics, Tall screen
+- Status bar, lock screen, hybrid Action Center (collapsed row + expanded up to 3 rows, interactive notifications & inline reply), toast, dialogs, volume overlay, original 3-button bar glyph. Details **[M]**.
+- Keyboard (Phase 6): flat dark keys, lowercase labels, suggestion row, cursor nubbin, period/comma/emoji on first page, long-press `&123` language switch, dictation. Details **[M]**.
+- Settings pivot ("system", "applications"), On/Off toggle word, full-screen list pickers, full-width dialogs.
+- Original sounds only; short light touch-down haptics.
+- Tall screen (20:9 = 1066.67 WP units vs 800): prefer more tile rows; record choice in `docs/DECISIONS.md`.
+
+---
+
+## 5. Legal and branding
+- Avoid "Metro" in the shipped product name/strings/icons/assets. Use neutral terms ("tiles", "flat design").
+- No Segoe fonts, Windows Phone icons, logos, wallpapers, sounds, or screenshots in shipped builds. Original assets only.
+- Code reuse: Sidekit (`HarlenPostill/Sidekit`, MIT — verified 2026-12-21, targets JDK 21 & compileSdk 37); WP Toolkit (Ms-PL, verify before porting). Record all in `docs/LICENSES.md`.
+
+---
+
+## 6. Architecture (Layer A)
+
+Language: Kotlin. UI: Jetpack Compose (custom component library; drop to Views if animation limits block exact transitions).
+Compile target: **API 36 (Android 16)** (keep compatible with API 37).
+
+Gradle modules:
+`:design`, `:launcher`, `:a11y-engine`, `:ui-model`, `:interpreter`, `:recipes`, `:bridge`, `:apps-*`, `:ime`, `:app`.
+
+### 6.1 Sideport reuse / model notes (MIT)
+- `NodeReader`/`UiNode` (worker thread, skip invisible, cap 700 nodes / depth 48, stable handles).
+- `ListStitcher`, JSON recipes, in-app Inspector, `TYPE_ACCESSIBILITY_OVERLAY` (opaque, non-focusable until text field), Notification/Media `Bridge`, per-app Projected vs Original toggle.
+- Model slots adapted for Tiles: `title`, `pivot[]`, `appBar{buttons, menuItems}`, `content[]`. Redraw latency target: ~200 ms. Empty/unlabelled tree → automatic fallback to Original mode.
+
+### 6.2 Verified Android 16 sideloaded accessibility notes (2026-12-21)
+- Android 13–16 blocks sideloaded apps from enabling Accessibility Services / Notification Listeners by default ("Restricted setting").
+- Manual UI bypass: trigger the block → Settings → Apps → App info → 3-dot menu → **Allow restricted settings** → verify PIN/biometric → return to Accessibility and toggle on.
+- Verified real appop name on this phone (`Nothing OS 4.1 / Android 16`): **`ACCESS_RESTRICTED_SETTINGS`** (confirmed via `adb shell cmd appops get ... ACCESS_RESTRICTED_SETTINGS`).
+  - ADB command if 3-dot menu is missing: `adb shell appops set <package_name> ACCESS_RESTRICTED_SETTINGS allow` (do NOT confuse with fake name `RESTRICTED_SETTINGS_ALLOWED`).
+
+---
+
+## 7. Phases, tasks, acceptance criteria
+
+### Phase 0 — Setup, safety, and measurements *(CURRENT — mostly done, waiting on human)*
+- [x] Create workspace folder `/Users/ashishdulapalli/tiles-phone/` and initialize git.
+- [x] Measure connected device via ADB (`wm size`, `wm density`, refresh rates, cutout, corners, Android/Nothing OS version, bootloader state, stock camera, active launcher, active a11y service, UPI apps).
+- [x] Check host environment & emulator accel (Mac M5, 16 GB, 67 GB free, Hypervisor.Framework OK, JBR 21, SDK 36/37, Gradle 8.11.1 cached).
+- [x] Verify Sidekit repo/license (MIT), Selawik font weights/license (SIL OFL 1.1), Android 16 `ACCESS_RESTRICTED_SETTINGS` appop, and Nothing OS restore options.
+- [x] Draft `docs/RECOVERY.md`, `docs/DECISIONS.md`, `docs/LICENSES.md`, `docs/DESIGN_SPEC.md` skeleton, `scripts/emulator-shot.sh`.
+- [ ] **Human answers** Phase 0 questions (Section 12).
+- [ ] **Human banking/UPI tolerance test** (test FamApp `com.fampay.in`, GPay, BHIM, super.money, Paytm right now with existing KDE Connect a11y service + Niagara launcher, AND with an overlay app if available).
+- [ ] **Human reference captures** placed in `reference/set-a-wp81/`, `reference/set-b-w10tp/`, `reference/recordings/`.
+- [ ] **Scaffold Gradle multi-module skeleton** + CI + build & install minimal app on emulator (and then phone after emulator passes).
+- [ ] Review `docs/DESIGN_SPEC.md` skeleton and decide: fork Sideport logic or rewrite?
+- [ ] Optional: install Android 16 (`android-36`) emulator system image via `cmdline-tools` if exact API 36 emulator is desired (current AVD `Medium_Phone_API_37.0` is API 37).
+
+### Phase 1 — Design system and fidelity harness
+Tokens, components, transitions, MetroGridHelper debug overlay (24/12/25), component catalog, golden-screenshot fidelity harness on emulator.
+
+### Phase 1.5 — ROM base and bring-up *(SKIPPED — default path is stock Nothing OS 4.1)*
+
+### Phase 2 — Start screen and launcher
+Live tiles, resize, reorder, edit mode, accent picker, All Apps + letter jump, solid & photo-parallax backgrounds, 8.1 spacing token, **tile-position-aware launch/exit animation**.
+
+### Phase 3 — Accessibility engine
+Service, reader, model, interpreter, action dispatch, overlay, inspector, ListStitcher, recipes loader.
+
+### Phase 4 — First-party apps
+Phone/People, Messaging, Settings (pivot), Camera (launches stock `com.nothing.camera`!) & Photos, Calendar/Mail, Alarms & Clock, Calculator, Notes/Wallet, Music, Maps handoff.
+
+### Phase 5 — Third-party re-render
+Bridge first, top 5–10 recipes, generic template, auto-fallback, **payment-safe mode** (visible on/off toggle; test FamApp first).
+
+### Phase 6 — Metro keyboard (IME)
+Flat keyboard, suggestion row, cursor nubbin, punctuation/emoji on page 1, `&123` long-press language switch, dictation.
+
+### Phase 7 — Layer A polish and decision gate
+In-launcher Action Center approximation, app switcher grid, profiling, backup/restore, `docs/LAYER_B_GO_NO_GO.md`.
+
+### Phase 8 — Layer B: custom ROM for `tetris` *(only if GO; requires Linux 32GB/300GB machine + full approval + camera trial)*
+
+### Phase 9 — Final fidelity audit and release hardening
+
+---
+
+## 8. Layer B details (deferred — see `docs/ORIGINAL_PLAN.md` §8 for full text)
+Requires Linux build machine (32+ GB RAM, 300+ GB disk), explicit human approval for every destructive step, verified official stock restore package, off-device backup, and **stock Nothing camera working** on candidate ROM. **Remember: bootloader is currently LOCKED, so unlocking WILL wipe the phone.**
+
+---
+
+## 9. Fidelity QA
+Reference pack layout inside `/Users/ashishdulapalli/tiles-phone/reference/`:
+- `set-a-wp81/`: ~25 WP 8.1 screenshots (Start dark/light/3 accents, edit mode, All Apps, jump grid, lock screen, Action Center, toast, Settings pivots, People, Messaging, Phone, Photos, Music, Calendar, Keyboard, dialog, progress dots, expanded app bar).
+- `set-b-w10tp/`: earliest W10TP builds (9941–10051 only) capability screenshots.
+- `recordings/`: WP 8.1 opening/closing apps from tiles in multiple positions (top-left, bottom-right, wide, small), Start entrance, tile flips, turnstile, back, pivot swipe, panorama parallax, edit mode, Action Center pull.
+
+Harness: golden screenshots on emulator, Metro grid overlay, motion log, lint rules (lowercase page titles, uppercase section titles, sharp tile corners, no pure `#000000`/`#FFFFFF` tile bg, min 15pt), `docs/FIDELITY.md` scorecard.
+
+---
+
+## 10–11. Key improvements & risks
+Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps detecting a11y services (test FamApp first!), empty a11y trees (auto-fallback), app updates breaking recipes, scope creep, legal branding, Nothing OS 4.1 system-layer bugs, **bootloader locked** (do not unlock!).
+
+---
+
+## 12. Questions for the human (Phase 0 — OPEN)
+1. **Expandable Start & optional extras:** What did you mean by "more spacing ... you can expand those" on W10 Mobile (more columns, bigger tiles, wider spacing)? Keep post-10051 extras (transparency slider, wider palette) off for good, or Phase 9 optional?
+2. **Daily driver / banking:** Confirm FamApp (`com.fampay.in`) + GPay + BHIM + super.money + Paytm are all working **right now** (with Niagara launcher + KDE Connect accessibility service already active). Any **other** bank apps that must work?
+3. **Carrier:** Which carrier (Jio / Airtel / etc.) for VoLTE/VoWiFi notes? *(Android version already measured: Android 16 / Nothing OS 4.1.)*
+4. **Top 5–10 apps** for Phase 5 recipes.
+5. **Tile grid preference:** 4 small cells across (WP 8.0) or 6 small cells across (WP 8.1 large-screen mode)?
+6. **Reference pack:** Can you supply screenshots/recordings into `/Users/ashishdulapalli/tiles-phone/reference/`?
+7. **Distribution:** Private use only, or public release later?
+8. **Sideport reuse:** Fork Sideport's logic (MIT, faster) or rewrite cleanly from the analysis?
+9. **Bootloader correction check:** You previously mentioned the bootloader was unlocked, but ADB reports **`LOCKED`** (`green`, `flash.locked=1`, `vbmeta.device_state=locked`). Good news for banking! Confirm we should keep it locked and stay purely on Layer A.
+10. **Build machine:** Confirmed current host is MacBook Air M5, 16 GB RAM, 67 GB free disk (great for Layer A + emulator; not enough for local AOSP Layer B builds). Any separate Linux build box, or Layer A only?
+
+---
+
+## 13. Definition of done
+- **Layer A:** installs on stock Nothing OS 4.1; Start and All Apps match reference within agreed scores; first-party apps cover daily basics; top apps work through Metro view with clean fallback; keyboard works; docs for build/install/services; all licenses recorded.
+- **Layer B (if ever approved):** unmodified base passes bring-up checklist; stock Nothing camera works; lock screen, status bar, shade, nav bar, fonts, transitions match reference; rebasable patch series; recovery tested.
+
+---
+
+## 14. Handoff & Session Log (UPDATE AFTER EVERY PROMPT)
+
+### Session 1 — 2026-12-21 (Phase 0 kickoff)
+- **What was done:**
+  - Read `/Users/ashishdulapalli/Downloads/Metro Phone Plan.md` in full (528 lines).
+  - Connected phone via USB debugging (`00120647Y003635`); initially `unauthorized`, authorized during turn.
+  - Measured real CMF Phone 1 (`TetrisIND` / `A015`) specs via read-only ADB commands (display, refresh rates, cutout, corners, Android/Nothing OS version, bootloader/vbmeta props, storage/RAM, stock camera, active launcher, active accessibility service, installed UPI apps).
+  - Inspected host macOS environment (CPU/RAM/disk, Android SDK contents, AVDs, Java JDKs, Gradle cache, emulator Hypervisor.Framework acceleration).
+  - Verified online facts: Sidekit (`HarlenPostill/Sidekit`, MIT, JDK 21), Selawik font weights & SIL OFL 1.1 license, Android 16 sideloaded a11y restriction + verified exact appop name `ACCESS_RESTRICTED_SETTINGS` directly on the phone, Nothing OS restore tooling (`nothing_archive` / `nothing_flasher` fastboot scripts).
+  - Created workspace `/Users/ashishdulapalli/tiles-phone/` with subdirs `docs/`, `scripts/`, `reference/{set-a-wp81,set-b-w10tp,recordings}/`, initialized `git` (`main` branch).
+  - Copied untouched original plan to `docs/ORIGINAL_PLAN.md`.
+  - Created self-contained `plan.md`, `docs/DECISIONS.md`, `docs/LICENSES.md`, `docs/RECOVERY.md`, `docs/DESIGN_SPEC.md`, `scripts/emulator-shot.sh`, and `.gitignore`.
+- **What worked:**
+  - ADB device authorization and full read-only spec dump succeeded cleanly.
+  - Hypervisor.Framework virtualization confirmed working (`emulator-check accel` returned `accel`, exit 0).
+  - Existing `Medium_Phone_API_37.0` AVD already matches real screen (`1080×2400`, `420 dpi`, `arm64-v8a`).
+  - `ACCESS_RESTRICTED_SETTINGS` confirmed directly on device via `adb shell cmd appops get`.
+  - `gradle-8.11.1-bin`, `platforms/android-36`, `build-tools/36.0.0`, and `jbr-21.0.11` are all already present locally!
+- **What failed / surprises:**
+  - **First ADB check showed `unauthorized`** until user approved the USB debugging popup.
+  - **Initial `web_search` returned a wrong appop name (`RESTRICTED_SETTINGS_ALLOWED`)** — caught and verified against the live phone; real appop is `ACCESS_RESTRICTED_SETTINGS`.
+  - **Bootloader state mismatch:** original plan assumed unlocked bootloader, but live `getprop` shows **`LOCKED`** (`green`, `flash.locked=1`, `vbmeta.device_state=locked`).
+  - **Nothing OS version mismatch:** live phone is on **Nothing OS 4.1** (`B4.1-261028-1606`, patch `2026-11-01`), not 4.0.
+  - `cmdline-tools` (`sdkmanager`/`avdmanager`) and `system-images/android-36` are NOT installed yet (only `android-37.0` system image exists).
+  - `gradle` and `gh` are not on `$PATH`.
+  - `git` repo initialized and committed (`a154406` / amended with latest log).
+- **What NOT to do:**
+  - **Do NOT** assume the bootloader is unlocked — it is **LOCKED**. Do NOT unlock, flash, or root.
+  - **Do NOT** run Gradle 8.11.1 with default system `java` (Temurin **25.0.4.1**); explicitly set `JAVA_HOME=/Users/ashishdulapalli/Library/Java/JavaVirtualMachines/jbr-21.0.11/Contents/Home`.
+  - **Do NOT** use fake appop `RESTRICTED_SETTINGS_ALLOWED`; real name is `ACCESS_RESTRICTED_SETTINGS`.
+  - **Do NOT** touch `com.nothing.camera`, its data, or its permissions.
+  - **Do NOT** attempt local AOSP Layer B builds on this MacBook Air (only 16 GB RAM, 67 GB free disk).
+  - **Do NOT** name anything "Metro", "Windows", "Windows Phone", "Microsoft", or "Segoe" in shipped code/strings/assets.
+  - **Do NOT** move past Phase 0 into launcher/Phase 1–2 code before the human answers the Phase 0 questions and confirms the banking tolerance test.
+- **Current state:**
+  - Workspace: `/Users/ashishdulapalli/tiles-phone/` (git initialized on `main`, Phase 0 docs committed).
+  - Real phone connected: `00120647Y003635` (no changes made to phone — 100% read-only inspection so far).
+  - Waiting on: human answers to Section 12 questions, FamApp/UPI baseline test confirmation, and approval to scaffold the Gradle project + install API 36 emulator image (or use existing API 37 AVD temporarily).
+- **Exact next steps:**
+  1. Read human answers to Section 12 questions (record them in `plan.md` §12 and `docs/DECISIONS.md`).
+  2. Confirm baseline banking/UPI test results (FamApp, GPay, BHIM, super.money, Paytm with Niagara + KDE Connect a11y service; plus overlay test if available).
+  3. Set up Gradle multi-module skeleton (`:app`, `:design`, `:launcher`, `:a11y-engine`, `:ui-model`, `:interpreter`, `:recipes`, `:bridge`, `:ime`) using JDK 21 (`jbr-21.0.11`), `compileSdk = 36`, Gradle 8.11.1, Jetpack Compose.
+  4. Verify whether to use existing `Medium_Phone_API_37.0` AVD or install `cmdline-tools` + `android-36` arm64 Play Store system image (check disk space first: currently 67 GB free).
+  5. Build minimal skeleton APK, run on emulator with `scripts/emulator-shot.sh`, capture screenshot, verify zero errors, then install on phone (`00120647Y003635`) and verify Phase 0 acceptance criteria.
+  6. Update this Section 14 log after the next prompt!
