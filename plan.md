@@ -12,7 +12,12 @@
 >   5. Exact current state & git status.
 >   6. What to do next (specific, actionable).
 >   The human only passes `plan.md` to new conversations when switching accounts/limits, so `plan.md` must stay completely self-contained.
-> - **Current Phase:** **Phase 1 / 2 animation-first prototype BUILT & running on emulator!** Bootloader stays **LOCKED** until everything is proven completely working on the emulator on this Mac (human explicit rule, 2026-12-21).
+> - **PRIMARY TRACK (CORRECTED BY HUMAN, 2026-12-21): FULL AOSP ROM FORK — NOT "just a launcher on top of stock Android"!**
+>   - Human explicitly clarified they want to **modify AOSP source code directly** (like ColorOS, OneUI, HyperOS): `frameworks/base` (SystemUI, Lock Screen, Status Bar, Action Center, Nav Bar, Volume Overlay, Power Curtain, Fonts, Flat Widgets/Tilt), **`WindowManager/Shell` global Turnstile & tile-launch transitions for ALL apps**, `packages/apps/Settings`, default `priv-app` Start launcher (`TilesLauncher`), and `TilesIME`.
+>   - **Current `maximumchar/tiles-phone` Gradle app** is NOT the final product — it is our **verified design/motion prototype + future preinstalled AOSP system app codebase** (Selawik OFL fonts + exact `ztOS` 3D motion constants already built & verified on emulator!).
+>   - **Why AOSP hasn't been cloned/compiled yet (HARDWARE LIMIT):** This MacBook Air M5 has **16 GB RAM, 67 GB free disk, macOS ARM64**. AOSP requires a **Linux x86_64 host** with **32–64 GB RAM** and **350–450+ GB free disk** (macOS host compilation is unsupported by Google).
+>   - **Bootloader/flash gate (UNCHANGED):** Stay on virtual device / emulator (**Cuttlefish** or **AVD built from our modified AOSP**) until the modified ROM works completely fine; ONLY then unlock/flash CMF Phone 1 (`00120647Y003635`, currently **LOCKED**) with explicit approval + off-device backup + verified stock restore!
+> - **Current Phase:** **Pivot to Full AOSP ROM Fork (Phase B0: Build Box + Patch Series Planning)** — waiting on human choice for Linux build machine (cloud VM / spare PC) + target AOSP base branch (`android-16` / `lineage-23.x` vs `android-17` / VoltageOS).
 > - **Private GitHub Repo:** **`https://github.com/maximumchar/tiles-phone`** (`git@github.com:maximumchar/tiles-phone.git`, account `maximumchar`, SSH auth configured via `gh` CLI).
 > - **UPDATED HUMAN DIRECTION (2026-12-21):**
 >   - **Target:** **Pure Windows Phone 8.1 (Nokia Lumia)** full replica — **#1 priority is animations** (match `ztOS` quality!).
@@ -541,3 +546,38 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   3. Next architecture milestone (Phase 3): **fork Sideport (MIT)** logic from `https://github.com/HarlenPostill/Sidekit` into `:ui-model`, `:interpreter`, `:recipes`, `:bridge`, `:a11y-engine` modules!
   4. Remember to test/turn off `Motion slow-mo (0.25x)` when testing real-time feel.
   5. Update this Section 14 log after the next prompt!
+
+### Session 5 — 2026-12-21 (Explicit pivot to FULL AOSP ROM FORK)
+- **What was done:**
+  - Human clarified clearly: wants a **full modified AOSP ROM** (like ColorOS / OneUI / HyperOS editing core Android source), **NOT** just a launcher on top of stock Android.
+  - Confirmed technical/legal facts: AOSP (Apache 2.0) explicitly permits full modification of SystemUI, WindowManager/Shell transitions, Lock Screen, Status Bar, Action Center, Nav Bar, Settings, fonts, and widgets. (Only commercial GMS/Play Services certification has Google restrictions.)
+  - Documented the exact **AOSP Patch Map** for future Linux build work:
+    - `frameworks/base/data/fonts/` → **Selawik** system-wide replacing Roboto.
+    - `frameworks/base/core/res/res/` → zero-radius flat widgets, kill Material ripples & dynamic color, add WP 8.1 Press Tilt (`14°`, `Log(10)`) & 20-accent palette.
+    - `frameworks/base/packages/SystemUI/` → WP 8.1 Lock Screen, Status Bar, Action Center (tilting quick-action quads + notifications), Nav Bar (Back, WP 8.1 Start, Search), Volume Overlay, Power-down Curtain.
+    - `frameworks/base/libs/WindowManager/Shell/` & `services/core/java/com/android/server/wm/` → **global framework-level Turnstile & tile-position-aware launch/exit transitions** for EVERY Android app (using the exact `ztOS` constants in `docs/DESIGN_SPEC.md` §5!).
+    - `packages/apps/Settings/` → WP 8.1 `SETTINGS / system | apps` pivot UI.
+    - `packages/apps/TilesLauncher/` → our existing `:design`/`:launcher` work preinstalled as `priv-app` default HOME.
+    - `packages/apps/TilesIME/` → WP 8.1 flat dark keyboard.
+  - Updated `plan.md` header and `docs/DECISIONS.md` to make **Full AOSP ROM Fork** the primary project track (keeping the existing Gradle prototype as the design/motion reference + system-app seed).
+- **What worked:**
+  - All `ztOS` Lumia-measured motion constants (`FOV=34°`, `wpLog(10)`, `TILE_OUT_DEG=88°`, `TURN_OUT_DEG=80°`, `BACK_GAP_MS=110`, stagger timings) and bundled **Selawik** fonts are already verified and ready to port straight into AOSP Java/Kotlin (`WindowManager/Shell`, `SystemUI`, `TilesLauncher`).
+- **What failed / hardware blockers:**
+  - Cannot clone/compile AOSP on this MacBook Air M5 (**macOS ARM64, 16 GB RAM, 67 GB free disk** — Google dropped macOS AOSP host support; full AOSP needs Linux x86_64, 32–64 GB RAM, 350–450+ GB SSD).
+  - Note: Do NOT waste time trying to compile AOSP locally on this Mac!
+- **What NOT to do:**
+  - **Do NOT** pitch a launcher-only app as the final goal — the human explicitly wants a **full custom AOSP ROM**.
+  - **Do NOT** attempt `repo init` / AOSP checkout on this Mac's 67 GB free disk.
+  - **Do NOT** unlock bootloader / flash / wipe CMF Phone 1 (`00120647Y003635`) until the **modified AOSP build** passes cleanly on **Cuttlefish / emulator** AND human explicitly approves!
+- **Current state:**
+  - Primary goal: **Full AOSP ROM Fork** (`TilesOS` / `Tiles` working name).
+  - Existing private repo: `https://github.com/maximumchar/tiles-phone` (contains verified motion spec, Selawik fonts, and WP 8.1 launcher/settings prototype).
+  - Phone: `00120647Y003635` (bootloader LOCKED, untouched).
+  - Waiting on: **Human decision on Linux build machine** (rent cloud VM vs spare Linux PC) AND whether to start drafting the **AOSP patch architecture + `git` overlay repo structure + Cuttlefish scripts** right now while choosing a build box.
+- **Exact next steps:**
+  1. Human chooses Linux build box (e.g. cloud VM with 32–64 GB RAM + 400 GB SSD, Linux x86_64, Ubuntu 22.04/24.04) — or confirms if they have a spare Linux PC.
+  2. Pick exact AOSP base branch matching CMF Phone 1 (`tetris`) trees (`android-16` / `lineage-23.x` with `NothingOSS/android_kernel_6.1_nothing_mt6878` + active `tetris` device/vendor trees, vs `android-17` / VoltageOS).
+  3. Initialize a clean **AOSP patch-series repo** (e.g. `patches/` covering `frameworks/base`, `packages/apps/Settings`, `build/make`, plus `vendor/tiles/` for Selawik fonts, boot animation, accents, `TilesLauncher`).
+  4. First Linux milestone: compile stock unmodified **Cuttlefish (`aosp_cf_x86_64_only_phone-userdebug`)**, boot it, verify `adb` + browser viewer (`https://localhost:8443`), then apply **Patch 1 (Selawik system-wide)** → **Patch 2 (Flat widgets + WP 8.1 Nav Bar + Status Bar)** → **Patch 3 (Global WindowManager/Shell Turnstile transitions!)** → **Patch 4 (Action Center + Lock Screen + Settings)**.
+  5. Only after the full modified AOSP runs smoothly on Cuttlefish/emulator: port onto `tetris` device trees, verify Jio VoLTE/VoWiFi + backup + stock restore, get explicit human approval, unlock & flash!
+  6. Update this Section 14 log after the next prompt!

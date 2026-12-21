@@ -42,6 +42,7 @@ Record non-obvious architectural, device, and design decisions here with date an
 - **DECIDED — Carrier:** **Jio** (for VoLTE/VoWiFi checks on any future ROM).
 - **DECIDED — Home / Start icon (private-use human override, 2026-12-21):** Human explicitly authorized using the classic WP 8.1 perspective four-pane Start emblem in the bottom nav bar for this **private-use-only** project. (Replace with original glyph before any public release.)
 - **DECIDED — Emulator-first gate before unlock:** Human confirmed bootloader stays **LOCKED** until everything works completely fine on the Mac emulator first.
+- **DECIDED — Full AOSP ROM Fork is the PRIMARY goal (2026-12-21):** Human explicitly wants core AOSP source code modified directly (ColorOS / OneUI / HyperOS style), NOT a launcher sitting on top of stock Android. Existing Gradle app stays as the verified WP 8.1 motion/UI seed (`TilesLauncher` + `Selawik` + `ztOS` motion math). Compiling AOSP requires a **Linux x86_64 machine (32–64 GB RAM, 350–450+ GB SSD)** — not feasible locally on this MacBook Air M5 (16 GB / 67 GB free).
 - **STILL OPEN:**
   - Does the user also drop the **stock Nothing camera** requirement if pursuing a custom Android ROM (Layer B), or must `com.nothing.camera` still work?
   - Top **5–10 daily apps** for Phase 5 recipes (user asked what recipes are — explained in reply).
