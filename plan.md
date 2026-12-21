@@ -17,8 +17,11 @@
 >   - **Current `maximumchar/tiles-phone` Gradle app** is NOT the final product — it is our **verified design/motion prototype + future preinstalled AOSP system app codebase** (Selawik OFL fonts + exact `ztOS` 3D motion constants already built & verified on emulator!).
 >   - **Why AOSP hasn't been cloned/compiled yet (HARDWARE LIMIT):** This MacBook Air M5 has **16 GB RAM, 67 GB free disk, macOS ARM64**. AOSP requires a **Linux x86_64 host** with **32–64 GB RAM** and **350–450+ GB free disk** (macOS host compilation is unsupported by Google).
 >   - **Bootloader/flash gate (UNCHANGED):** Stay on virtual device / emulator (**Cuttlefish** or **AVD built from our modified AOSP**) until the modified ROM works completely fine; ONLY then unlock/flash CMF Phone 1 (`00120647Y003635`, currently **LOCKED**) with explicit approval + off-device backup + verified stock restore!
-> - **Current Phase:** **AOSP Toolkit Ready (Phase B0 → Waiting on Rented Linux Box)** — Android 16 base chosen (matches CMF Phone 1 stock Nothing OS 4.1 & `tetris` trees). Complete turnkey Linux build scripts, Cuttlefish launcher (`1080×2400 @ 420 dpi, 120 Hz`), `aosp/vendor/tiles/` (Selawik fonts + `tiles.mk`), `aosp/PATCH_ROADMAP.md`, and `aosp/RENT_VM_GUIDE.md` are committed & pushed to `maximumchar/tiles-phone`.
-> - **Human next step:** Rent an Ubuntu 24.04 x86_64 machine (recommended: 16–32 vCPU, **64 GB RAM**, **500 GB NVMe**, `/dev/kvm` enabled) per `aosp/RENT_VM_GUIDE.md`, clone `git@github.com:maximumchar/tiles-phone.git`, and kick off `aosp/scripts/01-setup-linux.sh`!
+> - **Current Phase:** **Evaluating $0 Full-OS Build Path (Phase B0-Free)** — Human cannot rent a paid Linux VM right now (2026-12-21). MacBook Air M5 (16 GB RAM, 67 GB free) cannot compile full 400 GB AOSP locally, so we gave 3 honest **$0 paths**:
+>   1. **Cloud free trial credits** (e.g., GCP/Azure free trial credits) → compile the FULL modified Android 16 AOSP ROM + Cuttlefish using our already-built `aosp/` toolkit!
+>   2. **Prebuilt GSI / `system.img` modding + RRO overlays + LSPosed system-hook modules** → works **100% on this Mac** with zero 400 GB compile! Gets real system-wide Selawik fonts, flat widgets, Status Bar, Nav Bar, Action Center, Lock Screen, Volume Overlay, and global WindowManager Turnstile transitions — **tested in a rooted emulator FIRST**!
+>   3. **Keep pushing our `Tiles` apps (`TilesLauncher`, `TilesSettings`, `TilesIME`, Sideport MIT re-rendering)** right here on `emulator-5554` while choosing (1) vs (2) — every single screen carries over to BOTH paths!
+> - **Human next step:** Pick Path 1 (free-trial VM for true AOSP compile), Path 2 ($0 Mac-local RRO + SystemUI/WM hook modules + `system.img` modding), or Path 3 (continue perfecting `TilesLauncher` + Sideport + `ztOS` motion locally first). Bootloader stays **LOCKED** until emulator passes completely & human approves.
 > - **Private GitHub Repo:** **`https://github.com/maximumchar/tiles-phone`** (`git@github.com:maximumchar/tiles-phone.git`, account `maximumchar`, SSH auth configured via `gh` CLI).
 > - **UPDATED HUMAN DIRECTION (2026-12-21):**
 >   - **Target:** **Pure Windows Phone 8.1 (Nokia Lumia)** full replica — **#1 priority is animations** (match `ztOS` quality!).
@@ -465,7 +468,6 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   3. Build & verify **Phase 1 prototype**: exact `ztOS`-spec Start screen (3 medium cols / 6 small cells, Selawik font, WP 8.1 dark theme, press-tilt `Log(10)`, **tile-position-aware 3D launch/exit**, turnstile) on the emulator with `scripts/emulator-shot.sh`, then on the CMF Phone 1 at **120 Hz**!
   4. Download Selawik font TTFs (SIL OFL 1.1) and verify/record license notice.
   5. Update this Section 14 log after the next prompt!
-
 ### Session 3 — 2026-12-21 (Animation-first prototype built + emulator boosted + private GitHub pushed)
 - **What was done:**
   - Recorded explicit human gate: *"we will unlock bootloader and flash when I can be sure that it works completely fine on an emulator on my Mac."* Kept phone bootloader **LOCKED** and untouched.
@@ -547,7 +549,6 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   3. Next architecture milestone (Phase 3): **fork Sideport (MIT)** logic from `https://github.com/HarlenPostill/Sidekit` into `:ui-model`, `:interpreter`, `:recipes`, `:bridge`, `:a11y-engine` modules!
   4. Remember to test/turn off `Motion slow-mo (0.25x)` when testing real-time feel.
   5. Update this Section 14 log after the next prompt!
-
 ### Session 5 — 2026-12-21 (Explicit pivot to FULL AOSP ROM FORK)
 - **What was done:**
   - Human clarified clearly: wants a **full modified AOSP ROM** (like ColorOS / OneUI / HyperOS editing core Android source), **NOT** just a launcher on top of stock Android.
@@ -616,3 +617,33 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   3. Check exact `android-16` tag via `git ls-remote`, confirm `lunch` target, run `02-sync-and-build-cuttlefish.sh`, verify unmodified Cuttlefish at `https://localhost:8443`.
   4. Build Patch `0001` (Selawik system-wide) → `0002` (flat widgets + 20 accents) → `0003` (Status + Nav Bar) → `0004` (Global `WindowManager/Shell` Turnstile!) → `0005`–`0008`, committing each `.patch` back into `aosp/patches/` and pushing to GitHub!
   5. Update this Section 14 log after the next prompt!
+
+### Session 7 — 2026-12-21 (Budget reality check — $0 alternatives to renting a Linux box)
+- **What was done:**
+  - Human honestly shared they cannot afford to rent a paid Linux VM right now and asked for another way.
+  - Laid out the 3 genuine **$0 engineering paths** that still deliver a real system-wide WP 8.1 Android experience:
+    1. **Free-tier cloud credits (true AOSP compile):** Use free trial credits (e.g., GCP / Azure — verify current trial terms at signup) to spin up a temporary 32-core / 64 GB RAM / 500 GB SSD Ubuntu VM, run our already-ready `aosp/scripts/`, build modified Android 16 + Cuttlefish, save patches/images, and delete the VM before credits run out.
+    2. **Prebuilt image / RRO + SystemUI/WindowManager hooks ($0, 100% local on this Mac!):** Zero 400 GB compile! Build real Android **RRO (Runtime Resource Overlay)** APKs (flat widgets, zero corner radius, 20 WP 8 accents, kill dynamic color), swap **`Selawik` system font**, replace **SystemUI / Lock Screen / Action Center / Nav Bar / Volume / Power Curtain**, AND hook **WindowManager transitions** globally via a custom **LSPosed/Xposed module** (or patched prebuilt `system.img` / GSI). Note: earlier "no root" rule came from banking apps, which human explicitly deprioritized in Session 2. Everything gets tested inside a **Mac emulator FIRST** before ever unlocking/rooting/flashing the real phone!
+    3. **Continue perfecting `Tiles` apps (`TilesLauncher`, tile edit mode, photo parallax, Sideport MIT re-rendering, `TilesIME`)** right here on `emulator-5554` — zero wasted code because both Path 1 and Path 2 use those exact apps as the core OS UI.
+  - Also briefly noted why GitHub Actions free runners (4 vCPU / 16 GB RAM / ~14 GB disk) cannot compile full AOSP (great for building our APKs, RROs, and LSPosed modules though!).
+  - Updated `plan.md` header and pushed to `maximumchar/tiles-phone`.
+- **What worked:**
+  - Existing `aosp/` toolkit remains cleanly preserved in GitHub if the human ever grabs free cloud credits or a Linux PC later.
+  - Local Mac `emulator-5554` (`4` cores / `4 GB` RAM) builds & runs our APK in ~29s incremental — completely $0!
+- **What failed / constraints:**
+  - No budget for paid cloud Linux VM right now.
+  - MacBook Air M5 (16 GB RAM, 67 GB free) cannot hold/compile full 400 GB AOSP locally.
+- **What NOT to do:**
+  - **Do NOT** tell the human to pay for a server they can't afford.
+  - **Do NOT** try to compile full AOSP on GitHub Actions free runners (~14 GB free disk).
+  - **Do NOT** unlock, root, or flash the real CMF Phone 1 (`00120647Y003635`) until everything passes cleanly on the emulator AND human explicitly approves.
+- **Current state:**
+  - Repo: `https://github.com/maximumchar/tiles-phone` (private, `main` pushed).
+  - Phone: `00120647Y003635` (bootloader LOCKED, untouched).
+  - Waiting on: human picking **$0 Path 1 (free-trial cloud VM for full AOSP)**, **Path 2 ($0 Mac-local RRO overlays + LSPosed/SystemUI/WM hooks)**, or **Path 3 (keep building `TilesLauncher` + Sideport + edit mode first)**.
+- **Exact next steps:**
+  1. Based on human's pick:
+     - If **Path 2 (recommended $0 system-wide path!):** scaffold `:system-hooks` (LSPosed/Xposed module for global `WindowManager` Turnstile + SystemUI WP 8.1 Status Bar / Nav Bar / Action Center / Lock Screen / Volume) + `:overlays` (RRO APKs for flat zero-radius widgets + 20 WP 8 accents + Selawik font module), test on a **rooted `google_apis` emulator image**!
+     - If **Path 1:** guide creating a free-trial Ubuntu VM, then run `aosp/scripts/01` → `04`.
+     - If **Path 3:** build Start tile edit mode (long-press, resize S/M/W, unpin, drag-reorder), persistence, photo parallax, All Apps letter jump grid, and fork Sideport (MIT).
+  2. Update this Section 14 log after the next prompt!
