@@ -29,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +36,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -51,8 +49,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import com.tiles.design.LocalTileTheme
 import com.tiles.design.LocalWpScale
 import com.tiles.design.SelawikLight
@@ -63,16 +59,19 @@ import com.tiles.design.WpTiltContainer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
  * Pure Windows Phone 8.1 Start Screen with ztOS-verified 3D motion:
+ * - Unified viewport perspective camera (FOV = 34 deg) so tiles never fisheye-warp
  * - 6 small cells across (= 3 medium columns, Lumia 1520/930 large-screen layout)
  * - 14 deg press tilt toward touch point with Log(10) release
- * - Staggered live-tile 3D flips
- * - Signature tile-position-aware exit & return (88 deg left-edge swing, bottom-up,
- *   right-before-left, tapped tile lingers alone for 80 ms, black gap)
+ * - Staggered live-tile 3D flips with crisp perspective
+ * - Exact ztOS launch exit (88 deg left-edge swing, bottom-up, right-before-left,
+ *   80 ms tapped-tile linger, black beat)
+ * - Exact ztOS return entrance (per-tile staggered swing-in from 69.8 deg away
+ *   with TILE_IN_DEPTH = 0.182, organic jitter, and subtle left sweep)
  */
 @Composable
 fun StartScreen(
@@ -92,37 +91,53 @@ fun StartScreen(
     val maxRow = remember(tiles) { tiles.maxOfOrNull { it.row + it.span.rowSpan - 1 } ?: 0 }
     val maxCol = 5 // 6 small cells: 0..5
 
-    // Launch/return master clock in milliseconds:
-    //  exitPhase: 0f = idle at rest, >0f = elapsed exit ms
-    //  returnAnim: 0f = tiles flat at rest, 1f = tiles turned away behind screen
     var tappedTileId by remember { mutableStateOf<String?>(null) }
     val exitElapsedMs = remember { Animatable(0f) }
     var isExiting by remember { mutableStateOf(false) }
 
-    // Return entrance animation played whenever Start returns from an app/page.
-    val returnProgress = remember { Animatable(1f) }
+    // Per-tile millisecond return clock (replicates ztOS reverse launch choreography!)
+    val returnElapsedMs = remember { Animatable(10000f) }
+    val totalReturnDurationMs = remember(maxRow) {
+        val maxDelay = maxRow * 32f + maxCol * 16f + WpMotion.TILE_JITTER_MS
+        maxDelay + 260f
+    }
+
     LaunchedEffect(launchRevision, slowMoFactor) {
         isExiting = false
         tappedTileId = null
         exitElapsedMs.snapTo(0f)
-        returnProgress.snapTo(0f)
-        val totalReturnMs = (420f * slowMoFactor).toInt().coerceAtLeast(180)
-        returnProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = totalReturnMs, easing = LinearEasing),
-        )
+        if (launchRevision == 0) {
+            // Very first cold app open: fast subtle entrance
+            returnElapsedMs.snapTo(0f)
+            returnElapsedMs.animateTo(
+                targetValue = totalReturnDurationMs,
+                animationSpec = tween(
+                    durationMillis = (totalReturnDurationMs * slowMoFactor).toInt().coerceAtLeast(220),
+                    easing = LinearEasing,
+                ),
+            )
+        } else {
+            // Returning from Back / Home: exact ztOS reverse swing-in
+            returnElapsedMs.snapTo(0f)
+            returnElapsedMs.animateTo(
+                targetValue = totalReturnDurationMs,
+                animationSpec = tween(
+                    durationMillis = (totalReturnDurationMs * slowMoFactor).toInt().coerceAtLeast(260),
+                    easing = LinearEasing,
+                ),
+            )
+        }
     }
 
-    // Staggered live-tile flip states (0 = front, 1 = back)
+    // Staggered live-tile flip trigger
     var flipTrigger by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(3600)
+            delay(3800)
             flipTrigger++
         }
     }
 
-    // Compute last non-tapped departure start time so tapped tile lingers 80 ms alone.
     fun triggerLaunch(tile: TileItem) {
         if (isExiting) return
         isExiting = true
@@ -152,7 +167,7 @@ fun StartScreen(
             exitElapsedMs.animateTo(
                 targetValue = totalExitMs,
                 animationSpec = tween(
-                    durationMillis = (totalExitMs * slowMoFactor).toInt().coerceAtLeast(120),
+                    durationMillis = (totalExitMs * slowMoFactor).toInt().coerceAtLeast(160),
                     easing = LinearEasing,
                 ),
             )
@@ -160,7 +175,6 @@ fun StartScreen(
         }
     }
 
-    // Precompute non-tapped max departure delay for render frame calculations.
     val lastNonTappedStartMs = remember(tiles, tappedTileId, maxRow) {
         var maxStart = 0f
         for (other in tiles) {
@@ -189,28 +203,27 @@ fun StartScreen(
             .background(theme.background)
             .pointerInput(Unit) {
                 detectVerticalDragGestures { _, dragAmount ->
-                    // Quick downward pull from top opens Action Center preview
-                    if (scrollState.value == 0 && dragAmount > 28f) {
+                    if (scrollState.value == 0 && dragAmount > 26f) {
                         onOpenActionCenter()
                     }
                 }
             },
     ) {
-        val outerPad = scale.wp(12f) // WP 8.1 Start left/right margin = 12 units
-        val gap = scale.tileGap      // WP 8.1 tile gap = 12 units
+        val outerPad = scale.wp(12f)
+        val gap = scale.tileGap
         val gridWidthDp = maxWidth - outerPad * 2
         val cellDp = (gridWidthDp - gap * 5f) / 6f
-        val viewportHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(800f)
+        val viewportHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1600f)
         val viewportWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(480f)
         val camDist = WpMotion.cameraDistanceDp(viewportHeightPx, density)
-        val totalHeightDp = cellDp * (maxRow + 1) + gap * maxRow + scale.wp(96f)
+        val totalHeightDp = cellDp * (maxRow + 1) + gap * maxRow + scale.wp(92f)
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
                 .padding(horizontal = outerPad)
-                .padding(top = scale.wp(10f), bottom = scale.wp(24f)),
+                .padding(top = scale.wp(8f), bottom = scale.wp(20f)),
         ) {
             Box(
                 modifier = Modifier
@@ -222,9 +235,10 @@ fun StartScreen(
                     val yDp = (cellDp + gap) * tile.row
                     val wDp = cellDp * tile.span.colSpan + gap * (tile.span.colSpan - 1)
                     val hDp = cellDp * tile.span.rowSpan + gap * (tile.span.rowSpan - 1)
+                    val idHash = tile.id.hashCode()
 
-                    // Compute exit transform (ztOS left-edge 88 deg swing + depth pull + sweep)
-                    val delayMs = WpMotion.computeTileExitDelayMs(
+                    // EXIT transform (left-edge 88 deg swing out toward viewer)
+                    val exitDelayMs = WpMotion.computeTileExitDelayMs(
                         row = tile.row,
                         col = tile.col,
                         isSmall = tile.span == TileSpan.SMALL,
@@ -233,27 +247,34 @@ fun StartScreen(
                         maxRow = maxRow,
                         maxCol = maxCol,
                         lastNonTappedStartMs = lastNonTappedStartMs,
-                        idHash = tile.id.hashCode(),
+                        idHash = idHash,
                     )
-                    val lifeMs = if (tile.id == tappedTileId) {
+                    val exitLifeMs = if (tile.id == tappedTileId) {
                         WpMotion.TILE_TAPPED_LIFE_MS
                     } else {
                         WpMotion.TILE_OUT_LIFE_MS
                     }
-
                     val exitT = if (isExiting) {
-                        ((exitElapsedMs.value - delayMs) / lifeMs).coerceIn(0f, 1f)
+                        ((exitElapsedMs.value - exitDelayMs) / exitLifeMs).coerceIn(0f, 1f)
                     } else {
                         0f
                     }
                     val exitEased = WpMotion.expEaseIn(exitT)
 
-                    // Return entrance transform (reverse: starts at 69.8 deg away behind screen)
-                    val retDelayNorm = (max(0, maxRow - tile.row) * 0.055f + (5 - tile.col) * 0.025f)
-                        .coerceAtMost(0.45f)
-                    val retLocal = ((returnProgress.value - retDelayNorm) / (1f - retDelayNorm))
-                        .coerceIn(0f, 1f)
-                    val retEased = WpMotion.launchBezier(retLocal)
+                    // RETURN transform (ztOS reverse: per-tile staggered swing-in from behind!)
+                    val retJitter = WpMotion.tileJitter(idHash, salt = 53) * WpMotion.TILE_JITTER_MS
+                    val retSpeedMul = 1f + WpMotion.tileJitter(idHash, salt = 71) * WpMotion.TILE_JITTER_SPEED
+                    val retDelayMs = max(
+                        0f,
+                        (maxRow - tile.row) * 32f +
+                            (maxCol - tile.col) * 16f +
+                            (if (tile.span == TileSpan.SMALL) -16f else 0f) +
+                            retJitter,
+                    )
+                    val retLifeMs = 240f * retSpeedMul
+                    val retT = ((returnElapsedMs.value - retDelayMs) / retLifeMs).coerceIn(0f, 1f)
+                    // Log(10) decelerating curve gives the signature Lumia snappy-settle snap!
+                    val retEased = WpMotion.wpLog(retT, 10f)
                     val retRemaining = 1f - retEased
 
                     val sweepShare = WpMotion.TILE_OUT_SWEEP_L +
@@ -267,7 +288,7 @@ fun StartScreen(
                     val shiftX = if (isExiting) {
                         -viewportWidthPx * sweepShare * exitEased
                     } else {
-                        -viewportWidthPx * 0.04f * retRemaining
+                        -viewportWidthPx * 0.05f * retRemaining
                     }
                     val tileScale = if (isExiting) {
                         1f + WpMotion.TILE_OUT_DEPTH * exitEased
@@ -275,15 +296,16 @@ fun StartScreen(
                         1f - WpMotion.TILE_IN_DEPTH * retRemaining
                     }
                     val alpha = if (isExiting) {
-                        if (exitT >= 0.98f) 0f else (1f - exitEased * 0.65f)
+                        if (exitT >= 0.96f) 0f else (1f - exitEased * 0.7f)
                     } else {
-                        (0.25f + 0.75f * retEased).coerceIn(0f, 1f)
+                        if (retT <= 0.01f) 0f else (0.18f + 0.82f * retEased).coerceIn(0f, 1f)
                     }
 
                     StartTileCell(
                         tile = tile,
                         widthDp = wDp,
                         heightDp = hDp,
+                        viewportHeightPx = viewportHeightPx,
                         flipTrigger = flipTrigger,
                         slowMoFactor = slowMoFactor,
                         onTap = { triggerLaunch(tile) },
@@ -295,7 +317,7 @@ fun StartScreen(
                                 scaleX = tileScale
                                 scaleY = tileScale
                                 this.alpha = alpha
-                                // Crucial ztOS secret: swing around each tile's OWN left edge!
+                                // Swing around each tile's OWN left edge (ztOS secret!)
                                 transformOrigin = TransformOrigin(0f, 0.5f)
                                 cameraDistance = camDist
                             },
@@ -306,7 +328,7 @@ fun StartScreen(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = scale.wp(4f), bottom = scale.wp(12f))
+                        .padding(end = scale.wp(4f), bottom = scale.wp(10f))
                         .size(scale.wp(56f))
                         .border(scale.wp(2.2f), theme.foreground)
                         .clickable { onOpenAllApps() },
@@ -340,6 +362,7 @@ private fun StartTileCell(
     tile: TileItem,
     widthDp: Dp,
     heightDp: Dp,
+    viewportHeightPx: Float,
     flipTrigger: Int,
     slowMoFactor: Float,
     onTap: () -> Unit,
@@ -349,19 +372,20 @@ private fun StartTileCell(
     val scale = LocalWpScale.current
     val density = LocalDensity.current.density
     val bgColor = tile.customColor ?: theme.accent
+    val unifiedCamDist = WpMotion.cameraDistanceDp(viewportHeightPx, density)
 
     // Live-tile X-axis flip animation staggered by idHash
     val flipAnim = remember { Animatable(0f) }
     LaunchedEffect(flipTrigger, tile.isLiveFlip, slowMoFactor) {
         if (!tile.isLiveFlip || tile.liveBackLines.isEmpty()) return@LaunchedEffect
-        val staggerMs = (kotlin.math.abs(tile.id.hashCode()) % 5) * 480L
+        val staggerMs = (abs(tile.id.hashCode()) % 6) * 520L
         delay(staggerMs)
         val target = if (flipAnim.value > 90f) 0f else 180f
         flipAnim.animateTo(
             targetValue = target,
             animationSpec = tween(
-                durationMillis = (680f * slowMoFactor).toInt().coerceAtLeast(280),
-            ) { t -> WpMotion.backEaseOut(t, overshoot = 0.04f) },
+                durationMillis = (620f * slowMoFactor).toInt().coerceAtLeast(260),
+            ) { t -> WpMotion.backEaseOut(t, overshoot = 0.03f) },
         )
     }
 
@@ -380,23 +404,33 @@ private fun StartTileCell(
                 .fillMaxSize()
                 .graphicsLayer {
                     rotationX = if (showBack) angle - 180f else angle
-                    cameraDistance = 18f * density
+                    // Fixed unified FOV camera eliminates trapezoid fisheye warp on wide tiles!
+                    cameraDistance = unifiedCamDist * 1.15f
                 }
                 .background(bgColor), // Sharp 0dp corners per WP 8.1 [S]
         ) {
             if (!showBack) {
                 // FRONT FACE
                 Box(modifier = Modifier.fillMaxSize()) {
-                    val glyphFraction = when (tile.span) {
-                        TileSpan.SMALL -> 0.56f
-                        TileSpan.MEDIUM -> 0.44f
-                        TileSpan.WIDE -> 0.42f
+                    val hasSmallBadge = tile.span == TileSpan.SMALL && tile.count > 0
+                    val glyphFraction = when {
+                        hasSmallBadge -> 0.44f
+                        tile.span == TileSpan.SMALL -> 0.56f
+                        tile.span == TileSpan.MEDIUM -> 0.44f
+                        else -> 0.42f
                     }
                     OriginalTileGlyph(
                         glyph = tile.glyph,
                         color = Color.White,
                         modifier = Modifier
-                            .align(Alignment.Center)
+                            .align(if (hasSmallBadge) Alignment.BottomStart else Alignment.Center)
+                            .then(
+                                if (hasSmallBadge) {
+                                    Modifier.padding(start = scale.wp(10f), bottom = scale.wp(10f))
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .fillMaxSize(glyphFraction),
                     )
 
@@ -405,10 +439,13 @@ private fun StartTileCell(
                             text = tile.count.toString(),
                             color = Color.White,
                             fontFamily = SelawikSemilight,
-                            fontSize = if (tile.span == TileSpan.SMALL) scale.fontMedium else scale.fontLarge,
+                            fontSize = if (tile.span == TileSpan.SMALL) scale.fontSmall else scale.fontLarge,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(top = scale.wp(6f), end = scale.wp(10f)),
+                                .padding(
+                                    top = if (tile.span == TileSpan.SMALL) scale.wp(3f) else scale.wp(6f),
+                                    end = if (tile.span == TileSpan.SMALL) scale.wp(6f) else scale.wp(10f),
+                                ),
                         )
                     }
 
@@ -460,7 +497,7 @@ private fun StartTileCell(
 }
 
 /**
- * WP 8.1 Alphabetical All Apps list with accent square glyphs & letter group headers.
+ * WP 8.1 Alphabetical All Apps list with accent square glyphs & crisp letter group headers.
  */
 @Composable
 fun AllAppsScreen(
@@ -489,7 +526,7 @@ fun AllAppsScreen(
             .padding(horizontal = scale.marginOuter),
     ) {
         item {
-            Spacer(modifier = Modifier.height(scale.wp(16f)))
+            Spacer(modifier = Modifier.height(scale.wp(12f)))
             Text(
                 text = "← start",
                 color = theme.accent,
@@ -499,7 +536,7 @@ fun AllAppsScreen(
                     .clickable { onBack() }
                     .padding(vertical = scale.wp(8f)),
             )
-            Spacer(modifier = Modifier.height(scale.wp(8f)))
+            Spacer(modifier = Modifier.height(scale.wp(6f)))
         }
 
         grouped.forEach { (letter, groupApps) ->
@@ -507,7 +544,7 @@ fun AllAppsScreen(
                 Box(
                     modifier = Modifier
                         .padding(top = scale.wp(14f), bottom = scale.wp(6f))
-                        .size(scale.wp(56f))
+                        .size(scale.wp(60f))
                         .border(scale.wp(2f), theme.accent),
                     contentAlignment = Alignment.BottomStart,
                 ) {
@@ -516,7 +553,7 @@ fun AllAppsScreen(
                         color = theme.accent,
                         fontFamily = SelawikSemilight,
                         fontSize = scale.fontLarge,
-                        modifier = Modifier.padding(start = scale.wp(8f), bottom = scale.wp(2f)),
+                        modifier = Modifier.padding(start = scale.wp(9f), bottom = scale.wp(6f)),
                     )
                 }
             }
@@ -563,7 +600,7 @@ fun AllAppsScreen(
 }
 
 /**
- * In-launcher WP 8.1 bottom navigation bar (Back, original Start mark, Search).
+ * WP 8.1 bottom navigation bar (Back, approved private WP 8.1 Start mark, Search).
  */
 @Composable
 fun WpNavigationBar(
@@ -609,7 +646,7 @@ fun WpNavigationBar(
                 .clickable { onStart() },
             contentAlignment = Alignment.Center,
         ) {
-            OriginalStartGlyph(color = theme.foreground, modifier = Modifier.size(scale.wp(26f)))
+            OriginalStartGlyph(color = theme.foreground, modifier = Modifier.size(scale.wp(28f)))
         }
         Box(
             modifier = Modifier

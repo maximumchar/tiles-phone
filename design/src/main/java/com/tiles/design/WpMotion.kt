@@ -42,10 +42,11 @@ object WpMotion {
     const val TILE_JITTER_SPEED = 0.05f
     const val TILE_JITTER_TRAVEL = 0.15f
 
-    // Gap and app turnstile [S]
-    const val TURN_GAP_MS = 140f
-    const val APP_IN_MS = 380f
-    const val APP_OUT_MS = 250f
+    // Gap and app turnstile [S: ztOS]
+    const val TURN_GAP_MS = 120f
+    const val BACK_GAP_MS = 110f
+    const val APP_IN_MS = 320f
+    const val APP_OUT_MS = 230f
     const val TURN_OUT_DEG = 80f
     const val TURN_IN_DEG = 80f
 
@@ -172,13 +173,18 @@ object WpMotion {
         return Triple(rotX, rotY, sink)
     }
 
-    /** Perspective camera distance matching vertical FOV = 34 deg in Compose graphicsLayer units. */
+    /**
+     * Exact perspective camera distance matching vertical FOV = 34 deg in Compose graphicsLayer.
+     * In Android View/RenderNode/Compose, distance in px = cameraDistance * density * 72.
+     * At 1080×2400 (density 2.625), eyePx = 1200 / tan(17 deg) = ~3925 px => cameraDistance ~= 20.8f.
+     * Always pass FULL viewportHeightPx (not an individual tile's height!) to avoid fisheye warp.
+     */
     fun cameraDistanceDp(viewportHeightPx: Float, density: Float): Float {
-        val halfHeight = viewportHeightPx * 0.5f
+        val safeHeight = viewportHeightPx.coerceAtLeast(1600f)
+        val halfHeight = safeHeight * 0.5f
         val tanHalf = kotlin.math.tan(Math.toRadians((FOV_DEG * 0.5).toDouble())).toFloat()
         val eyePx = halfHeight / tanHalf
-        // Compose uses 72 px/inch factor: cameraDistance * density * 72 = distance in px
-        return max(12f, eyePx / (density * 14f))
+        return max(18f, eyePx / (density.coerceAtLeast(1f) * 72f))
     }
 
     /** Normalize raw touch offset to (-1..1) relative to box center. */

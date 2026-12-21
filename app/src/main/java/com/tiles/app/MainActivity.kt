@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -37,12 +36,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.tiles.design.LocalTileTheme
@@ -63,8 +64,10 @@ import com.tiles.design.wpDarkTheme
 import com.tiles.launcher.AllAppsScreen
 import com.tiles.launcher.InstalledAppEntry
 import com.tiles.launcher.StartScreen
-import com.tiles.launcher.defaultWp81Tiles
 import com.tiles.launcher.WpNavigationBar
+import com.tiles.launcher.defaultWp81Tiles
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 sealed interface ShellRoute {
     data object Start : ShellRoute
@@ -87,20 +90,47 @@ class MainActivity : ComponentActivity() {
             var slowMotion by remember { mutableStateOf(false) }
             var route by remember { mutableStateOf<ShellRoute>(ShellRoute.Start) }
             var launchRevision by remember { mutableIntStateOf(0) }
+            var isReturningToStart by remember { mutableStateOf(false) }
+            val pageExitProgress = remember { Animatable(0f) } // 0 = visible, 1 = swung away
+            val scope = rememberCoroutineScope()
 
             val slowMoFactor = if (slowMotion) 4.0f else 1.0f
             val theme = remember(accent) { wpDarkTheme(accent.color) }
             val scale = rememberWpScale()
             val tiles = remember { defaultWp81Tiles() }
+            val density = LocalDensity.current.density
+            val screenHeightPx = with(LocalDensity.current) {
+                LocalConfiguration.current.screenHeightDp.dp.toPx()
+            }
 
-            fun goStart() {
-                if (route != ShellRoute.Start) {
+            /**
+             * Exact ztOS Back / Home sequence:
+             * 1. Current page swings away around its left edge (80 deg, APP_OUT_MS = 230 ms)
+             * 2. Brief pure-black beat (BACK_GAP_MS = 110 ms)
+             * 3. Start tiles swing back in from behind (69.8 deg -> 0 deg, per-tile stagger)
+             */
+            fun navigateBackToStart() {
+                if (route == ShellRoute.Start || isReturningToStart) return
+                isReturningToStart = true
+                scope.launch {
+                    pageExitProgress.snapTo(0f)
+                    pageExitProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(
+                            durationMillis = (WpMotion.APP_OUT_MS * slowMoFactor).toInt().coerceAtLeast(120),
+                            easing = LinearEasing,
+                        ),
+                    )
+                    // Black gap between outgoing page and returning tiles
+                    delay((WpMotion.BACK_GAP_MS * slowMoFactor).toLong().coerceAtLeast(40L))
                     route = ShellRoute.Start
                     launchRevision++
+                    pageExitProgress.snapTo(0f)
+                    isReturningToStart = false
                 }
             }
 
-            BackHandler(enabled = route != ShellRoute.Start) { goStart() }
+            BackHandler(enabled = route != ShellRoute.Start) { navigateBackToStart() }
 
             CompositionLocalProvider(
                 LocalTileTheme provides theme,
@@ -114,11 +144,12 @@ class MainActivity : ComponentActivity() {
                         .windowInsetsPadding(WindowInsets.navigationBars),
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // Top WP 8.1 compact status strip (real system status bar stays above in Layer A)
                         WpCompactHeader(
                             showGridOverlay = showGridOverlay,
                             slowMotion = slowMotion,
-                            onOpenActionCenter = { route = ShellRoute.ActionCenter },
+                            onOpenActionCenter = {
+                                if (!isReturningToStart) route = ShellRoute.ActionCenter
+                            },
                         )
 
                         Box(
@@ -149,18 +180,28 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 ShellRoute.AllApps -> {
-                                    TurnstilePageContainer(slowMoFactor = slowMoFactor) {
+                                    TurnstilePageContainer(
+                                        slowMoFactor = slowMoFactor,
+                                        exitProgress = pageExitProgress.value,
+                                        screenHeightPx = screenHeightPx,
+                                        density = density,
+                                    ) {
                                         AllAppsScreen(
                                             apps = installedApps,
                                             slowMoFactor = slowMoFactor,
                                             onLaunchApp = { launchPackage(it.packageName) },
-                                            onBack = { goStart() },
+                                            onBack = { navigateBackToStart() },
                                         )
                                     }
                                 }
 
                                 ShellRoute.Settings -> {
-                                    TurnstilePageContainer(slowMoFactor = slowMoFactor) {
+                                    TurnstilePageContainer(
+                                        slowMoFactor = slowMoFactor,
+                                        exitProgress = pageExitProgress.value,
+                                        screenHeightPx = screenHeightPx,
+                                        density = density,
+                                    ) {
                                         WpSettingsPivotScreen(
                                             selectedAccent = accent,
                                             onSelectAccent = { accent = it },
@@ -175,17 +216,23 @@ class MainActivity : ComponentActivity() {
                                 ShellRoute.ActionCenter -> {
                                     ActionCenterPreviewScreen(
                                         slowMoFactor = slowMoFactor,
+                                        exitProgress = pageExitProgress.value,
                                         onOpenSettings = { route = ShellRoute.Settings },
-                                        onDismiss = { goStart() },
+                                        onDismiss = { navigateBackToStart() },
                                     )
                                 }
 
                                 is ShellRoute.DemoPage -> {
-                                    TurnstilePageContainer(slowMoFactor = slowMoFactor) {
+                                    TurnstilePageContainer(
+                                        slowMoFactor = slowMoFactor,
+                                        exitProgress = pageExitProgress.value,
+                                        screenHeightPx = screenHeightPx,
+                                        density = density,
+                                    ) {
                                         DemoTurnstileScreen(
                                             title = current.name,
                                             slowMoFactor = slowMoFactor,
-                                            onBack = { goStart() },
+                                            onBack = { navigateBackToStart() },
                                         )
                                     }
                                 }
@@ -197,9 +244,11 @@ class MainActivity : ComponentActivity() {
                         }
 
                         WpNavigationBar(
-                            onBack = { goStart() },
-                            onStart = { goStart() },
-                            onSearch = { route = ShellRoute.AllApps },
+                            onBack = { navigateBackToStart() },
+                            onStart = { navigateBackToStart() },
+                            onSearch = {
+                                if (!isReturningToStart) route = ShellRoute.AllApps
+                            },
                         )
                     }
                 }
@@ -242,8 +291,9 @@ private fun WpCompactHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(scale.wp(34f))
             .clickable { onOpenActionCenter() }
-            .padding(horizontal = scale.wp(12f), vertical = scale.wp(4f)),
+            .padding(horizontal = scale.wp(12f)),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -255,62 +305,79 @@ private fun WpCompactHeader(
             },
             color = theme.subtle,
             fontFamily = SelawikRegular,
-            fontSize = scale.wpSp(13f),
+            fontSize = scale.wpSp(14f),
         )
         Text(
             text = "action center ▾",
             color = theme.subtle,
             fontFamily = SelawikRegular,
-            fontSize = scale.wpSp(13f),
+            fontSize = scale.wpSp(14f),
         )
     }
 }
 
 /**
- * Turnstile page arrival matching ztOS (swings in from behind on left edge, 80 deg -> 0 deg).
+ * Full bi-directional Turnstile page container matching ztOS:
+ * - Enter: swings in from behind on left edge (80 deg -> 0 deg, Log(10) snap settle)
+ * - Exit: swings away around left edge (0 deg -> 80 deg, Exp ease-in)
  */
 @Composable
 private fun TurnstilePageContainer(
     slowMoFactor: Float,
+    exitProgress: Float,
+    screenHeightPx: Float,
+    density: Float,
     content: @Composable () -> Unit,
 ) {
-    val density = LocalDensity.current.density
-    val progress = remember { Animatable(0f) }
+    val enterProgress = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        progress.snapTo(0f)
-        progress.animateTo(
+        enterProgress.snapTo(0f)
+        enterProgress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = (WpMotion.APP_IN_MS * slowMoFactor).toInt().coerceAtLeast(180),
+                durationMillis = (WpMotion.APP_IN_MS * slowMoFactor).toInt().coerceAtLeast(160),
                 easing = LinearEasing,
             ),
         )
     }
 
-    val eased = WpMotion.launchBezier(progress.value)
-    val rem = 1f - eased
+    val enterEased = WpMotion.wpLog(enterProgress.value, 10f)
+    val enterRem = 1f - enterEased
+    val exitEased = WpMotion.expEaseIn(exitProgress)
+
+    val rotY = if (exitProgress > 0f) {
+        WpMotion.TURN_OUT_DEG * exitEased
+    } else {
+        WpMotion.TURN_IN_DEG * enterRem
+    }
+    val sc = if (exitProgress > 0f) {
+        1f - 0.16f * exitEased
+    } else {
+        1f - 0.16f * enterRem
+    }
+    val alpha = if (exitProgress > 0f) {
+        if (exitProgress >= 0.96f) 0f else (1f - exitEased * 0.85f)
+    } else {
+        (0.15f + 0.85f * enterEased).coerceIn(0f, 1f)
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
-                rotationY = WpMotion.TURN_IN_DEG * rem
-                scaleX = 1f - 0.14f * rem
-                scaleY = 1f - 0.14f * rem
-                alpha = (0.15f + 0.85f * eased).coerceIn(0f, 1f)
+                rotationY = rotY
+                scaleX = sc
+                scaleY = sc
+                this.alpha = alpha
                 transformOrigin = TransformOrigin(0f, 0.5f)
-                cameraDistance = WpMotion.cameraDistanceDp(1800f, density)
+                cameraDistance = WpMotion.cameraDistanceDp(screenHeightPx, density)
             },
     ) {
         content()
     }
 }
 
-/**
- * WP 8.1 Settings Pivot ("system" / "applications") with Accent Picker,
- * MetroGridHelper debug overlay switch, and ztOS-style Slow Motion toggle.
- */
 @Composable
 private fun WpSettingsPivotScreen(
     selectedAccent: TileAccent,
@@ -335,7 +402,6 @@ private fun WpSettingsPivotScreen(
         SectionTitle("SETTINGS")
         Spacer(modifier = Modifier.height(scale.wp(4f)))
 
-        // Pivot header row
         Row(
             horizontalArrangement = Arrangement.spacedBy(scale.wp(26f)),
             verticalAlignment = Alignment.Bottom,
@@ -368,7 +434,6 @@ private fun WpSettingsPivotScreen(
             SectionTitle("ACCENT COLOR", color = theme.accent)
             Spacer(modifier = Modifier.height(scale.wp(10f)))
 
-            // 5×4 official WP 8 20-accent swatch grid
             TileAccent.entries.chunked(5).forEach { rowAccents ->
                 Row(
                     modifier = Modifier
@@ -415,7 +480,7 @@ private fun WpSettingsPivotScreen(
             SectionTitle("MOTION ENGINE", color = theme.accent)
             Spacer(modifier = Modifier.height(scale.wp(8f)))
             Text(
-                text = "FOV: 34° • Tilt: 14° (Log 10 release)\nTile exit: 88° left-edge swing\nRow stagger: 50 ms bottom-up\nTapped tile linger: 80 ms\nTurnstile: 128 / 180 ms (33 ms stagger)",
+                text = "FOV: 34° unified camera • Tilt: 14° (Log 10)\nTile exit: 88° left-edge swing\nPage exit: 80° swing + 110 ms black beat\nReturn: staggered 69.8° -> 0° (Log 10)\nTurnstile: 128 / 180 ms (33 ms stagger)",
                 color = theme.foreground,
                 fontFamily = SelawikSemilight,
                 fontSize = scale.fontMedium,
@@ -433,6 +498,10 @@ private fun DemoTurnstileScreen(
 ) {
     val theme = LocalTileTheme.current
     val scale = LocalWpScale.current
+    val density = LocalDensity.current.density
+    val screenHeightPx = with(LocalDensity.current) {
+        LocalConfiguration.current.screenHeightDp.dp.toPx()
+    }
 
     Column(
         modifier = Modifier
@@ -450,18 +519,18 @@ private fun DemoTurnstileScreen(
         val rows = listOf(
             "turnstile arrival" to "swings in from behind on left edge (80° → 0°)",
             "press tilt test" to "tap and hold any row to lean toward finger",
-            "live-tile exit" to "tap back or start to reverse the tile swing",
+            "bi-directional exit" to "tap back or start: page swings away, black beat, tiles return",
         )
         rows.forEachIndexed { idx, (head, sub) ->
             val rowAnim = remember { Animatable(0f) }
             LaunchedEffect(Unit) {
-                kotlinx.coroutines.delay((idx * WpMotion.ROW_STAGGER_MS * slowMoFactor).toLong())
+                delay((idx * WpMotion.ROW_STAGGER_MS * slowMoFactor).toLong())
                 rowAnim.animateTo(
                     1f,
                     tween((WpMotion.ROW_IN_MS * slowMoFactor).toInt().coerceAtLeast(100)),
                 )
             }
-            val e = WpMotion.launchBezier(rowAnim.value)
+            val e = WpMotion.wpLog(rowAnim.value, 10f)
             WpTiltContainer(
                 slowMoFactor = slowMoFactor,
                 onTap = onBack,
@@ -471,6 +540,7 @@ private fun DemoTurnstileScreen(
                         rotationY = WpMotion.ROW_TURN_IN_DEG * (1f - e)
                         alpha = e
                         transformOrigin = TransformOrigin(0f, 0.5f)
+                        cameraDistance = WpMotion.cameraDistanceDp(screenHeightPx, density)
                     }
                     .padding(vertical = scale.wp(12f)),
             ) {
@@ -496,6 +566,7 @@ private fun DemoTurnstileScreen(
 @Composable
 private fun ActionCenterPreviewScreen(
     slowMoFactor: Float,
+    exitProgress: Float,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -510,6 +581,7 @@ private fun ActionCenterPreviewScreen(
         )
     }
 
+    val vis = (shadeAnim.value * (1f - WpMotion.expEaseIn(exitProgress))).coerceIn(0f, 1f)
     val quickActions = listOf("wi-fi", "bluetooth", "rotate", "all settings")
 
     Column(
@@ -517,8 +589,8 @@ private fun ActionCenterPreviewScreen(
             .fillMaxSize()
             .background(Color(0xFF141414))
             .graphicsLayer {
-                translationY = -120f * (1f - shadeAnim.value)
-                alpha = shadeAnim.value
+                translationY = -220f * (1f - vis)
+                alpha = vis
             }
             .padding(horizontal = scale.wp(12f), vertical = scale.wp(16f)),
     ) {
@@ -563,7 +635,7 @@ private fun ActionCenterPreviewScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(scale.wp(48f))
+                .height(scale.wp(52f))
                 .clickable { onDismiss() },
             contentAlignment = Alignment.Center,
         ) {

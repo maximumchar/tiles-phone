@@ -40,6 +40,8 @@ Record non-obvious architectural, device, and design decisions here with date an
 - **DECIDED — Sideport reuse:** **Fork Sideport logic (MIT)** for third-party app re-rendering.
 - **DECIDED — Distribution:** **Private use only**, pushed to a **private GitHub repo** (needs `gh` CLI installed/authed or empty repo URL from human).
 - **DECIDED — Carrier:** **Jio** (for VoLTE/VoWiFi checks on any future ROM).
+- **DECIDED — Home / Start icon (private-use human override, 2026-12-21):** Human explicitly authorized using the classic WP 8.1 perspective four-pane Start emblem in the bottom nav bar for this **private-use-only** project. (Replace with original glyph before any public release.)
+- **DECIDED — Emulator-first gate before unlock:** Human confirmed bootloader stays **LOCKED** until everything works completely fine on the Mac emulator first.
 - **STILL OPEN:**
   - Does the user also drop the **stock Nothing camera** requirement if pursuing a custom Android ROM (Layer B), or must `com.nothing.camera` still work?
   - Top **5–10 daily apps** for Phase 5 recipes (user asked what recipes are — explained in reply).

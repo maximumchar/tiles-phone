@@ -12,7 +12,8 @@ Track every external library, font, snippet, and reference resource here before 
 | **Windows Phone Toolkit** | Microsoft / Outercurve (historical) | **Ms-PL** [R, verify before any port] | Reference only | Do not copy code until exact license file is verified. |
 | **Open Sans** (fallback font) | Steve Matteson / Google Fonts | **SIL OFL 1.1** [R, verify] | Not yet bundled | Fallback only if Selawik lacks a glyph/script. |
 
-## Do NOT bundle / distribute
+## Do NOT bundle / distribute (public builds)
 - Segoe UI / Segoe WP fonts.
 - Microsoft / Windows Phone icons, logos, four-pane logo, wallpapers, ringtones, boot animations.
+  - *Private-use exception (2026-12-21, human instruction):* bottom nav bar Start emblem uses a drawn WP 8.1 perspective four-pane mark strictly for private local testing. Swap back to an original mark before any public release.
 - Reference screenshots/recordings in `/Users/ashishdulapalli/tiles-phone/reference/` are strictly for private fidelity comparison — never commit or ship them in APKs.

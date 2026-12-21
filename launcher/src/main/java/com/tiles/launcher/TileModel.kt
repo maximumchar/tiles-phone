@@ -203,7 +203,7 @@ fun defaultWp81Tiles(): List<TileItem> = listOf(
         targetScreen = "all_apps",
     ),
 
-    // Row 8–9
+    // Row 8–9 (fill full 6-col width cleanly — zero empty holes)
     TileItem(
         id = "notes",
         label = "notes",
@@ -232,6 +232,26 @@ fun defaultWp81Tiles(): List<TileItem> = listOf(
         glyph = TileGlyph.FILES,
         customColor = TileAccent.AMBER.color,
         targetScreen = "demo:files",
+    ),
+    TileItem(
+        id = "recorder",
+        label = "recorder",
+        span = TileSpan.SMALL,
+        col = 2,
+        row = 9,
+        glyph = TileGlyph.MUSIC,
+        customColor = TileAccent.CRIMSON.color,
+        targetScreen = "demo:recorder",
+    ),
+    TileItem(
+        id = "games",
+        label = "games",
+        span = TileSpan.SMALL,
+        col = 3,
+        row = 9,
+        glyph = TileGlyph.STORE,
+        customColor = TileAccent.GREEN.color,
+        targetScreen = "demo:games",
     ),
     TileItem(
         id = "weather",

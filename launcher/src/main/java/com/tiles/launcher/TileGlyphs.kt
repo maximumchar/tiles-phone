@@ -255,8 +255,8 @@ private fun DrawScope.drawFolder(cx: Float, cy: Float, s: Float, c: Color, st: F
 }
 
 /**
- * Original geometric Start button glyph (NOT the four-pane Windows logo).
- * A minimal diamond-frame square echoing flat tile design.
+ * Official-style Windows Phone 8.1 perspective four-pane Start emblem.
+ * Explicitly approved by the human for private-use-only builds (2026-12-21; see docs/DECISIONS.md).
  */
 @Composable
 fun OriginalStartGlyph(
@@ -267,12 +267,58 @@ fun OriginalStartGlyph(
         val s = minOf(size.width, size.height)
         val cx = size.width * 0.5f
         val cy = size.height * 0.5f
-        val half = s * 0.34f
+
+        val leftX = cx - s * 0.38f
+        val midX = cx - s * 0.05f
         val gap = s * 0.06f
-        val cell = half - gap
-        // Asymmetric 3-tile flat mark (original silhouette, clearly not the 4-pane window)
-        drawRect(color, Offset(cx - half, cy - half), Size(cell, half * 2f))
-        drawRect(color, Offset(cx + gap, cy - half), Size(cell, cell))
-        drawRect(color, Offset(cx + gap, cy + gap), Size(cell, cell))
+        val rightMidX = midX + gap
+        val rightX = cx + s * 0.38f
+
+        // Perspective top/bottom slope matching WP 8.1 Start button silhouette
+        val topLeftY = cy - s * 0.24f
+        val topRightY = cy - s * 0.36f
+        val topMidY = (topLeftY + topRightY) * 0.5f - s * 0.005f
+        val botLeftY = cy + s * 0.24f
+        val botRightY = cy + s * 0.36f
+        val botMidY = (botLeftY + botRightY) * 0.5f + s * 0.005f
+
+        val hGapHalf = s * 0.03f
+
+        // Top-left pane
+        val tl = Path().apply {
+            moveTo(leftX, topLeftY)
+            lineTo(midX, topMidY)
+            lineTo(midX, cy - hGapHalf)
+            lineTo(leftX, cy - hGapHalf)
+            close()
+        }
+        // Bottom-left pane
+        val bl = Path().apply {
+            moveTo(leftX, cy + hGapHalf)
+            lineTo(midX, cy + hGapHalf)
+            lineTo(midX, botMidY)
+            lineTo(leftX, botLeftY)
+            close()
+        }
+        // Top-right pane
+        val tr = Path().apply {
+            moveTo(rightMidX, topMidY - s * 0.01f)
+            lineTo(rightX, topRightY)
+            lineTo(rightX, cy - hGapHalf)
+            lineTo(rightMidX, cy - hGapHalf)
+            close()
+        }
+        // Bottom-right pane
+        val br = Path().apply {
+            moveTo(rightMidX, cy + hGapHalf)
+            lineTo(rightX, cy + hGapHalf)
+            lineTo(rightX, botRightY)
+            lineTo(rightMidX, botMidY + s * 0.01f)
+            close()
+        }
+        drawPath(tl, color)
+        drawPath(bl, color)
+        drawPath(tr, color)
+        drawPath(br, color)
     }
 }

@@ -503,3 +503,41 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   2. Install and test `app-debug.apk` on the real CMF Phone 1 (`-s 00120647Y003635`) ONLY after emulator polish looks crisp — verify 120 Hz animation feel and tune timings!
   3. Build Phase 1/2 next features: tile edit mode (shrink, unpin, resize S/M/W, drag-reorder), persistence (`DataStore`), photo background with parallax, letter jump grid in All Apps, and **Sideport (MIT)** fork into `:a11y-engine`.
   4. Update this Section 14 log after the next prompt!
+
+### Session 4 — 2026-12-21 (Animation overhaul + visual polish + WP 8.1 Start emblem + mid-flight verification)
+- **What was done:**
+  - Diagnosed why Back/Home animations felt flat/janky:
+    1. `navigateBackToStart()` snapped straight to Start with no outgoing Turnstile swing or black beat.
+    2. `cameraDistance` used `boxSize.height` (200 px) and `/ (density * 14f)` instead of full `viewportHeightPx` / `(density * 72f)`, causing severe trapezoid fisheye warping on wide tiles.
+    3. Return entrance used one uniform normalized progress instead of ztOS's per-tile millisecond reverse choreography with `Log(10)` deceleration and jitter.
+  - Fixed `WpMotion.kt` (`cameraDistanceDp` exact `FOV=34°` formula, `BACK_GAP_MS=110f`, `TURN_GAP_MS=120f`, `APP_IN_MS=320f`, `APP_OUT_MS=230f`).
+  - Rewrote `StartScreen.kt` with unified viewport perspective camera (`~20.8f`), per-tile staggered millisecond return (`69.8° -> 0°`, `TILE_IN_DEPTH=0.182`, `wpLog(10)` settle, organic jitter), fixed small `mail` tile badge overlap (glyph shifts bottom-left & shrinks when `count > 0`), filled bottom-middle row with `recorder` + `games` (zero empty holes), improved `All Apps` letter header padding.
+  - Rewrote `MainActivity.kt` with **full bi-directional Turnstile exit (`80°` left-edge swing, `230 ms`) → pure-black beat (`110 ms`) → staggered Start tile return**, plus taller `scale.wp(34f)` Action Center header strip.
+  - Replaced `OriginalStartGlyph` in `TileGlyphs.kt` with the classic **WP 8.1 perspective four-pane Start emblem** per explicit human permission for this **private-use-only** project (logged override in `docs/DECISIONS.md` and `docs/LICENSES.md`).
+  - Rebuilt (`BUILD SUCCESSFUL in 29s`), reinstalled on `emulator-5554`, verified **mid-flight motion screenshots** with `0.25x` slow-mo (`v5-action-real.png`, `v5-settings-exit-mid.png`, `v5-start-return-mid.png`, `v5-start-exit-mid.png`, `v4-start.png`, `v5-allapps.png`).
+  - Committed and pushed to private repo `https://github.com/maximumchar/tiles-phone`.
+- **What worked:**
+  - `v4-start.png` — WP 8.1 Start button looks crisp and authentic, `mail` badge overlap gone, bottom row symmetrical, live-tile flips look solid with zero fisheye warp.
+  - `v5-settings-exit-mid.png` — Settings page swings away cleanly on its left edge when Back/Home is pressed.
+  - `v5-start-return-mid.png` — Exact Lumia/ztOS staggered per-tile return swing (bottom rows land first, middle rows angled in 3D behind them, top-right `clock` swinging in).
+  - `v5-start-exit-mid.png` — Exact bottom-up, right-before-left `88°` exit swing (`files`/`recorder`/`games` already departed, `weather` & `calculator` swinging edge-on toward viewer, `settings` waiting to linger alone!).
+  - `v5-action-real.png` — Action Center opens cleanly at exact top header bounds `[0, 38][1080, 139]`.
+- **What failed / gotchas:**
+  - Real CMF Phone 1 (`00120647Y003635`) was disconnected during this turn (`adb: device not found`) — install there once reconnected so human can judge 120 Hz feel directly.
+  - `screenrecord --time-limit 4` on the emulator produced only a 40 KB file (`v4-motion-sheet.png` skipped), so direct `0.25x` slow-mo timed `screencap` frames were used instead — worked super cleanly!
+  - `uiautomator dump` caught the real `action center ▾` clickable bounds `[0, 38][1080, 139]` (earlier tap at `y=155` missed just below it).
+- **What NOT to do:**
+  - **Do NOT** pass an individual tile's height to `WpMotion.cameraDistanceDp()` — ALWAYS pass the full viewport height (`screenHeightPx` / `constraints.maxHeight`).
+  - **Do NOT** ship the four-pane WP 8.1 Start emblem in any public release without replacing it first.
+  - **Do NOT** skip the outgoing Turnstile + black beat on Back/Home.
+  - **Do NOT** unlock bootloader / flash / wipe until emulator passes completely AND human gives explicit approval.
+- **Current state:**
+  - APK: `app/build/outputs/apk/debug/app-debug.apk` (builds clean in ~29s incremental with JBR 21 + Gradle 8.11.1).
+  - Emulator: `emulator-5554` running latest v4 build (note: slow-mo `0.25x` was toggled ON for screenshot capture — toggle it off in Settings for normal speed!).
+  - Real phone: disconnected during turn; untouched, bootloader LOCKED.
+- **Exact next steps:**
+  1. When human plugs CMF Phone 1 back in, run `adb -s 00120647Y003635 install -r app/build/outputs/apk/debug/app-debug.apk` and get feedback on real **120 Hz** motion feel & tuning!
+  2. Next build milestone (Phase 2): **Start tile edit mode** (long-press shrink, unpin, resize Small/Medium/Wide, drag-to-reorder), **persistent tile layout + accent color (`SharedPreferences`/JSON)**, **photo wallpaper with parallax**, and **All Apps letter jump grid**.
+  3. Next architecture milestone (Phase 3): **fork Sideport (MIT)** logic from `https://github.com/HarlenPostill/Sidekit` into `:ui-model`, `:interpreter`, `:recipes`, `:bridge`, `:a11y-engine` modules!
+  4. Remember to test/turn off `Motion slow-mo (0.25x)` when testing real-time feel.
+  5. Update this Section 14 log after the next prompt!

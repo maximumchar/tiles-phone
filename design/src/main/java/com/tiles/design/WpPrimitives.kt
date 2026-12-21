@@ -224,6 +224,9 @@ fun WpTiltContainer(
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
+    val screenHeightPx = with(LocalDensity.current) {
+        androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx()
+    }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var targetRotX by remember { mutableFloatStateOf(0f) }
     var targetRotY by remember { mutableFloatStateOf(0f) }
@@ -241,7 +244,7 @@ fun WpTiltContainer(
                 scaleX = s
                 scaleY = s
                 transformOrigin = TransformOrigin.Center
-                cameraDistance = WpMotion.cameraDistanceDp(boxSize.height.toFloat().coerceAtLeast(300f), density)
+                cameraDistance = WpMotion.cameraDistanceDp(screenHeightPx, density)
             }
             .pointerInput(enabled, slowMoFactor) {
                 if (!enabled) return@pointerInput
