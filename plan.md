@@ -17,11 +17,13 @@
 >   - **Current `maximumchar/tiles-phone` Gradle app** is NOT the final product — it is our **verified design/motion prototype + future preinstalled AOSP system app codebase** (Selawik OFL fonts + exact `ztOS` 3D motion constants already built & verified on emulator!).
 >   - **Why AOSP hasn't been cloned/compiled yet (HARDWARE LIMIT):** This MacBook Air M5 has **16 GB RAM, 67 GB free disk, macOS ARM64**. AOSP requires a **Linux x86_64 host** with **32–64 GB RAM** and **350–450+ GB free disk** (macOS host compilation is unsupported by Google).
 >   - **Bootloader/flash gate (UNCHANGED):** Stay on virtual device / emulator (**Cuttlefish** or **AVD built from our modified AOSP**) until the modified ROM works completely fine; ONLY then unlock/flash CMF Phone 1 (`00120647Y003635`, currently **LOCKED**) with explicit approval + off-device backup + verified stock restore!
-> - **Current Phase:** **Evaluating $0 Full-OS Build Path (Phase B0-Free)** — Human cannot rent a paid Linux VM right now (2026-12-21). MacBook Air M5 (16 GB RAM, 67 GB free) cannot compile full 400 GB AOSP locally, so we gave 3 honest **$0 paths**:
->   1. **Cloud free trial credits** (e.g., GCP/Azure free trial credits) → compile the FULL modified Android 16 AOSP ROM + Cuttlefish using our already-built `aosp/` toolkit!
->   2. **Prebuilt GSI / `system.img` modding + RRO overlays + LSPosed system-hook modules** → works **100% on this Mac** with zero 400 GB compile! Gets real system-wide Selawik fonts, flat widgets, Status Bar, Nav Bar, Action Center, Lock Screen, Volume Overlay, and global WindowManager Turnstile transitions — **tested in a rooted emulator FIRST**!
->   3. **Keep pushing our `Tiles` apps (`TilesLauncher`, `TilesSettings`, `TilesIME`, Sideport MIT re-rendering)** right here on `emulator-5554` while choosing (1) vs (2) — every single screen carries over to BOTH paths!
-> - **Human next step:** Pick Path 1 (free-trial VM for true AOSP compile), Path 2 ($0 Mac-local RRO + SystemUI/WM hook modules + `system.img` modding), or Path 3 (continue perfecting `TilesLauncher` + Sideport + `ztOS` motion locally first). Bootloader stays **LOCKED** until emulator passes completely & human approves.
+> - **Current Phase:** **Active Path 2 (`$0` Mac-Local System-Wide WP 8.1) — First-Pass Artifacts BUILT!**
+>   - **`:overlay-framework`** (`8.8 KB` real Android 16 RRO APK, verified SDK 36 resource names: `0dp` corners, `180/250/380 ms` anim times, Cobalt `#0050EF` accent ramp, AMOLED black neutrals).
+>   - **`:system-hooks`** (`2.3 MB` real LSPosed/Xposed APK: zero-radius SystemUI `GradientDrawable` hook, WP 8.1 Nav Bar Start emblem swap, global `Activity`/`Camera` Turnstile 3D swing across user apps, safe try/catch guards).
+>   - **`system-mod/magisk-selawik-font/`** (packaged `tiles-selawik-font-v1.zip`, `123 KB`, replaces Roboto weights system-wide with **Selawik SIL OFL 1.1**).
+>   - **`system-mod/EMULATOR_ROOT_GUIDE.md`** — exact steps to spin up a rootable **`google_apis` (`userdebug`) Android 16 AVD** (current `Medium_Phone_API_37.0` is `google_apis_playstore` `user` build / `ro.debuggable=0`, so it cannot run root/RRO/LSPosed directly).
+>   - `aosp/` toolkit remains intact in git if free cloud credits or a Linux box are ever used later.
+> - **Human next step:** Confirm installing `cmdline-tools` + rootable `system-images;android-36;google_apis;arm64-v8a` AVD (`~2 GB` download) to test all 3 system-wide mods live on the Mac emulator — while we also iterate on tile edit mode, Action Center, and SystemUI hooks! Bootloader on CMF Phone 1 (`00120647Y003635`) stays **LOCKED** until emulator passes completely & human approves.
 > - **Private GitHub Repo:** **`https://github.com/maximumchar/tiles-phone`** (`git@github.com:maximumchar/tiles-phone.git`, account `maximumchar`, SSH auth configured via `gh` CLI).
 > - **UPDATED HUMAN DIRECTION (2026-12-21):**
 >   - **Target:** **Pure Windows Phone 8.1 (Nokia Lumia)** full replica — **#1 priority is animations** (match `ztOS` quality!).
@@ -647,3 +649,37 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
      - If **Path 1:** guide creating a free-trial Ubuntu VM, then run `aosp/scripts/01` → `04`.
      - If **Path 3:** build Start tile edit mode (long-press, resize S/M/W, unpin, drag-reorder), persistence, photo parallax, All Apps letter jump grid, and fork Sideport (MIT).
   2. Update this Section 14 log after the next prompt!
+
+### Session 8 — 2026-12-21 (Path 2 chosen — RRO Overlay + LSPosed System Hooks + Selawik Magisk module built)
+- **What was done:**
+  - Human picked **Path 2 (`$0` Mac-local system-wide WP 8.1)**.
+  - Verified real Android 16 (SDK 36) framework resource names directly inside `~/Library/Android/sdk/platforms/android-36/data/res/values/{config,dimens,colors}.xml` (`config_dialogCornerRadius`, `config_buttonCornerRadius`, `dialog_corner_radius`, `config_shortAnimTime`, `config_mediumAnimTime`, `config_longAnimTime`, `system_accent1_100..600`, `system_neutral1_800..1000`).
+  - Checked `emulator-5554` rootability: `ro.build.type=user`, `ro.debuggable=0` (`google_apis_playstore` image cannot `adb root` / remount natively — documented rootable `google_apis` AVD setup).
+  - Verified `https://api.xposed.info/` returns HTTP 200 for `de.robv.android.xposed:api:82`.
+  - Built and compiled **3 real system-wide WP 8.1 artifacts** (added `:overlay-framework` and `:system-hooks` to `settings.gradle.kts`):
+    1. **`:overlay-framework`** (`overlay-framework/build/outputs/apk/debug/overlay-framework-debug.apk`, `8.8 KB`) — RRO targeting `android`: `0dp` corners, `180/250/380 ms` timings, Cobalt `#0050EF` accent ramp, AMOLED black neutrals.
+    2. **`:system-hooks`** (`system-hooks/build/outputs/apk/debug/system-hooks-debug.apk`, `2.3 MB`) — LSPosed/Xposed module (`xposed_init`, `xposedscope` = `android` + `com.android.systemui`, safe try/catch guards): zero-radius `GradientDrawable` hook in SystemUI, WP 8.1 perspective four-pane Start button emblem (`Wp81StartDrawable`) + AMOLED black NavBar hook, global `Activity.onResume` 3D left-edge Turnstile `Camera` animation with `wpLog(10)` easing across user apps, plus `HooksStatusActivity`.
+    3. **`system-mod/magisk-selawik-font/`** + zipped `system-mod/tiles-selawik-font-v1.zip` (`123 KB`, gitignored binary) — Magisk/KernelSU module replacing Roboto Regular/Bold/Thin/Light/Medium with **Selawik (SIL OFL 1.1)**.
+  - Created `system-mod/EMULATOR_ROOT_GUIDE.md` with exact commands for `cmdline-tools` + rootable `system-images;android-36;google_apis;arm64-v8a` AVD.
+- **What worked:**
+  - First-try Gradle build of `:overlay-framework:assembleDebug` + `:system-hooks:assembleDebug` succeeded in **17s**!
+  - `api.xposed.info` Maven repo resolved `de.robv.android.xposed:api:82` cleanly.
+  - `tiles-selawik-font-v1.zip` packaged cleanly (`123 KB`).
+- **What failed / gotchas:**
+  - Existing `Medium_Phone_API_37.0` AVD is a `user` (`ro.debuggable=0`) Play Store image, so it cannot enable privileged RROs / `adb root` / Magisk directly without installing a `google_apis` (`userdebug`) image or patching ramdisk via `rootAVD`.
+  - Do NOT forget to keep `Hooks` try/catch-guarded — an unhandled exception in `com.android.systemui` causes bootloops/SystemUI crash loops.
+  - `system-hooks` uses `Activity.onResume` Turnstile animation as v1; true seamless open/exit with black beat & tile bounds requires hooking `WindowManager`/`Transition` or coordinating with `TilesLauncher` (next hook milestone!).
+- **What NOT to do:**
+  - **Do NOT** enable/flash `:system-hooks` or `tiles-selawik-font-v1.zip` on the real CMF Phone 1 until tested end-to-end on a rooted Android 16 emulator AND human explicitly approves!
+  - **Do NOT** commit `system-mod/*.zip` (binary build artifact, gitignored).
+- **Current state:**
+  - All 4 Gradle modules build cleanly (`:design`, `:launcher`, `:app`, `:overlay-framework`, `:system-hooks`).
+  - Magisk font module source committed; zip built locally (`123 KB`).
+  - Repo: `https://github.com/maximumchar/tiles-phone` (private, `main` pushed).
+  - Real phone: `00120647Y003635` untouched, bootloader LOCKED.
+- **Exact next steps:**
+  1. Ask human permission to install `android-commandlinetools` (`brew install --cask android-commandlinetools`) + `system-images;android-36;google_apis;arm64-v8a` (`~2 GB` download, plenty of room on 67 GB free disk) to create rootable `Tiles_API_36_Root` AVD!
+  2. Boot `Tiles_API_36_Root` with `-writable-system`, run `adb root && adb remount`, install & enable **`com.tiles.overlay.framework`**, push **Selawik system fonts**, take before/after screenshots of Android Settings, dialogs, and buttons to confirm system-wide WP 8.1 look!
+  3. Root the emulator with Magisk + Zygisk + LSPosed (via `rootAVD`), install **`com.tiles.hooks`**, verify NavBar Start emblem + zero-radius SystemUI QS tiles + global Turnstile swings across real apps, and iterate against `reference/set-a-wp81/`!
+  4. In parallel, keep building `TilesLauncher` (tile edit mode, resize/reorder/persistence, photo parallax) + **Sideport (MIT)** fork.
+  5. *(End of Session 8)*

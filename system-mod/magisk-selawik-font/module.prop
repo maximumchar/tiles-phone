@@ -1,0 +1,6 @@
+id=tiles_selawik_font
+name=Tiles Selawik System Font (WP 8.1)
+version=v1.0
+versionCode=1
+author=Tiles (private)
+description=System-wide Selawik font (SIL OFL 1.1) replacing Roboto weights across Android. Test on rooted emulator first.

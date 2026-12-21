@@ -24,3 +24,6 @@ emulator-shot.png
 
 # External reference clones (do not commit nested git repos)
 upstream/
+
+# Packaged binary zips (regenerate from source)
+system-mod/*.zip

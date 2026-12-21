@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Every resource name verified against Android 16 SDK:
+    ~/Library/Android/sdk/platforms/android-36/data/res/values/{config,dimens,colors}.xml
+-->
+<resources>
+    <!-- Sharp zero-radius WP 8.1 flat geometry everywhere -->
+    <dimen name="config_dialogCornerRadius">0dp</dimen>
+    <dimen name="config_buttonCornerRadius">0dp</dimen>
+    <dimen name="dialog_corner_radius">0dp</dimen>
+
+    <!-- WP 8.1 / ztOS-measured animation durations (ms) -->
+    <integer name="config_shortAnimTime">180</integer>
+    <integer name="config_mediumAnimTime">250</integer>
+    <integer name="config_longAnimTime">380</integer>
+
+    <!-- WP 8.1 Cobalt (#0050EF) primary accent ramp & AMOLED pure-black neutrals -->
+    <color name="system_accent1_100">#8FB3FF</color>
+    <color name="system_accent1_200">#5C8EFF</color>
+    <color name="system_accent1_300">#2E6FFF</color>
+    <color name="system_accent1_400">#125CF5</color>
+    <color name="system_accent1_500">#0050EF</color>
+    <color name="system_accent1_600">#003EC2</color>
+
+    <color name="system_neutral1_800">#1F1F1F</color>
+    <color name="system_neutral1_900">#0A0A0A</color>
+    <color name="system_neutral1_1000">#000000</color>
+</resources>
