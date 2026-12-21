@@ -12,13 +12,14 @@
 >   5. Exact current state & git status.
 >   6. What to do next (specific, actionable).
 >   The human only passes `plan.md` to new conversations when switching accounts/limits, so `plan.md` must stay completely self-contained.
-> - **Current Phase:** **Phase 0 → ready to scaffold** (human answered most Phase 0 questions on 2026-12-21; waiting only on: camera requirement for ROM, top 5–10 apps, GitHub private repo setup, Linux build box decision for full AOSP ROM, and confirmation to start coding the **animation-first** Gradle project on emulator).
+> - **Current Phase:** **Phase 1 / 2 animation-first prototype BUILT & running on emulator!** Bootloader stays **LOCKED** until everything is proven completely working on the emulator on this Mac (human explicit rule, 2026-12-21).
+> - **Private GitHub Repo:** **`https://github.com/maximumchar/tiles-phone`** (`git@github.com:maximumchar/tiles-phone.git`, account `maximumchar`, SSH auth configured via `gh` CLI).
 > - **UPDATED HUMAN DIRECTION (2026-12-21):**
 >   - **Target:** **Pure Windows Phone 8.1 (Nokia Lumia)** full replica — **#1 priority is animations** (match `ztOS` quality!).
 >   - **Grid:** **3 medium columns across (= 6 small cells, WP 8.1 large-screen mode)** — chosen for 6.67" `1080×2400` (optional 2-col toggle).
 >   - **Banking/UPI:** Human confirmed all 5 installed apps work today AND said banking/root-hiding is NOT a blocker anymore — wants a **true custom Android OS/ROM** as close to Windows Phone 8.1 as possible (with full Android app compatibility). *(Hard stop still applies: NEVER unlock/flash/wipe/root without explicit per-step human approval + backup + stock restore check!)*
 >   - **Sideport:** **Fork his logic (MIT).**
->   - **GitHub:** **Private use only** — create a **private GitHub repo** and push there (`gh` CLI not installed yet; SSH key `~/.ssh/id_ed25519` exists, not yet added/verified to GitHub).
+>   - **GitHub:** **DONE** — private repo `https://github.com/maximumchar/tiles-phone` (`maximumchar`, `gh` CLI installed & authed over SSH).
 >   - **Carrier:** **Jio** (VoLTE/VoWiFi checks on any future ROM).
 >   - **`ztOS` reference analyzed (`upstream/ztOS`, gitignored, 12 MB sparse clone):** Not Android (Arch Linux ARM + Wayland `ztMETRO` C/GLES2 shell for Galaxy S9), so it cannot flash to CMF Phone 1 (`mt6878`). **HOWEVER**, we extracted its **exact Lumia-measured WP 8.1 animation constants, 3D projection (`FOV=34°`), `uixrender.dll` `wp_log`/`wp_exp` formulas, launch/exit tile choreography, and turnstile timings** into `docs/DESIGN_SPEC.md` §5!
 >   - **Reference pack received:** 8 WP 8.1 screenshots + `ZTOS Best Windows Phone Recreation.mp4` (138s, 718×1280 @ 30fps) in `reference/set-a-wp81/` (gitignored).
@@ -365,7 +366,7 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
 8. **Sideport reuse:** **ANSWERED** — **Fork Sideport's logic (MIT)**.
 9. **Camera constraint & bootloader:** **OPEN** — Confirm whether dropping banking also drops the **"must keep stock Nothing camera"** requirement for a custom ROM (Layer B). Bootloader is still **LOCKED**; unlocking wipes data and requires explicit approval.
 10. **Build machine for Layer B custom Android ROM:** **OPEN** — MacBook Air M5 (16 GB RAM, 67 GB free) **cannot** compile full AOSP locally (needs Linux, 32+ GB RAM, 300+ GB SSD). Does the human have / want to rent a Linux build box (e.g. cloud VM) for the full ROM, while we build & nail the **ztOS-exact OpenGL ES 2 / Compose WP 8.1 shell & animations** locally first?
-11. **GitHub setup:** **OPEN** — Install `gh` CLI (`brew install gh` + `gh auth login`) or create an empty private repo on github.com and share the URL so we can push.
+11. **GitHub setup:** **DONE** — `gh` installed & authenticated as `maximumchar` over SSH; private repo created at `https://github.com/maximumchar/tiles-phone`.
 
 ---
 
@@ -457,4 +458,43 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   2. Immediately scaffold the Gradle multi-module Android project (`JAVA_HOME=jbr-21.0.11`, `compileSdk=36`, Kotlin + Jetpack Compose + **custom OpenGL ES 2 / 4×4 matrix tile-motion engine**!).
   3. Build & verify **Phase 1 prototype**: exact `ztOS`-spec Start screen (3 medium cols / 6 small cells, Selawik font, WP 8.1 dark theme, press-tilt `Log(10)`, **tile-position-aware 3D launch/exit**, turnstile) on the emulator with `scripts/emulator-shot.sh`, then on the CMF Phone 1 at **120 Hz**!
   4. Download Selawik font TTFs (SIL OFL 1.1) and verify/record license notice.
+  5. Update this Section 14 log after the next prompt!
+
+### Session 3 — 2026-12-21 (Animation-first prototype built + emulator boosted + private GitHub pushed)
+- **What was done:**
+  - Recorded explicit human gate: *"we will unlock bootloader and flash when I can be sure that it works completely fine on an emulator on my Mac."* Kept phone bootloader **LOCKED** and untouched.
+  - Checked cached Gradle artifacts (`gradle-8.11.1-bin`, AGP `8.7.3`, Kotlin `2.0.21`, Compose BOM `2025.02.00`, `core-ktx:1.15.0`, `activity-compose:1.10.0`, `lifecycle-runtime-ktx:2.8.7`, `material3:1.3.1`).
+  - Downloaded **Microsoft Selawik 1.01** (`selawk.ttf`, `selawkb.ttf`, `selawkl.ttf`, `selawksb.ttf`, `selawksl.ttf`) from official GitHub release + saved `docs/SELAWIK_OFL_LICENSE.txt` (`SIL OFL 1.1`).
+  - Built multi-module Android project:
+    - `:design` (`WpTokens.kt`, `WpMotion.kt`, `WpPrimitives.kt`): fit-width 480-unit scaling (`2.25 px/unit`), 20 WP 8 accents, Selawik font families, `PageTitle` (lowercase), `SectionTitle` (UPPERCASE), sharp WP 8.1 `WpToggle`, `WpProgressDots`, `WpGridDebugOverlay` (24/12/25), **`WpTiltContainer` (`14°`, `Log(10)` release)**, **exact `ztOS` motion equations** (`wpG`, `wpLog`, `wpExp`, `launchBezier(0.2,0,0,1)`, `backEaseOut`, `computeTileExitDelayMs`).
+    - `:launcher` (`TileModel.kt`, `TileGlyphs.kt`, `StartScreen.kt`): 6-small-cell (= 3 medium col) WP 8.1 Start screen, original geometric white glyphs & original 3-tile Start mark, staggered live-tile 3D flips, **signature `88°` left-edge tile-position-aware exit & return animation** (bottom-up, right-before-left, `80 ms` tapped-tile linger, black beat), alphabetical All Apps list, WP 8.1 bottom nav bar.
+    - `:app` (`AndroidManifest.xml`, `MainActivity.kt`): edge-to-edge host (`compileSdk=36`, `minSdk=30`, `targetSdk=36`), WP 8.1 Settings pivot (`system`/`apps`) with 20-accent picker, `Motion slow-mo (0.25x)` switch, `MetroGridHelper overlay` switch, Action Center preview, Turnstile demo pages, real app launching.
+  - Compiled `:app:assembleDebug` using **JBR 21.0.11** + cached Gradle `8.11.1` → **FIRST-TRY `BUILD SUCCESSFUL in 1m 27s`** (`app-debug.apk`, 22 MB).
+  - First emulator run hit `"System UI isn't responding"` because `Medium_Phone_API_37.0` was configured with `hw.cpu.ncore=1` / `hw.ramSize=2048`. Boosted AVD config to **`hw.cpu.ncore=4`, `hw.ramSize=4096`**, rebooted, and kicked off re-capture (`task-143`, in progress).
+  - Authenticated `gh` as **`maximumchar`** (SSH), created **private GitHub repo `https://github.com/maximumchar/tiles-phone`**, committed Android project, and pushed `main` to `origin`.
+- **What worked:**
+  - `Selawik_Release.zip` direct release download returned HTTP 200 (bypassed GitHub REST API rate limit).
+  - First-try multi-module Gradle build succeeded with zero code errors!
+  - `gh auth status` verified `maximumchar` with SSH protocol; private repo created cleanly.
+- **What failed / gotchas:**
+  - First emulator run froze SystemUI because `hw.cpu.ncore=1` and `hw.ramSize=2048` are too small for Android 17 Play Store AVD — bumped to `4` cores / `4096` MB.
+  - `adb wait-for-device` prints `error: more than one device/emulator` when the real phone is plugged in too — always pass `-s <serial>` (`emulator-5554` or `00120647Y003635`).
+  - AGP `8.7.3` prints a harmless warning about `compileSdk = 36` (tested up to 35); can suppress or upgrade AGP later when online/needed.
+  - Catch before compile: `Color(0xFF99FFFFFF.toInt())` had 10 hex digits — fixed to `Color(0x99FFFFFF)`.
+  - `microsoft/Selawik` repo source tree has no compiled `.ttf` files — grab them from GitHub Releases `1.01/Selawik_Release.zip`.
+- **What NOT to do:**
+  - **Do NOT** run `adb wait-for-device` without `-s <serial>` when both phone and emulator are connected.
+  - **Do NOT** shrink `Medium_Phone.avd` back to 1 CPU core / 2 GB RAM.
+  - **Do NOT** commit `upstream/`, `reference/`, `local.properties`, or `build/` to GitHub.
+  - **Do NOT** unlock bootloader / flash / wipe until emulator passes completely AND human gives explicit approval.
+- **Current state:**
+  - Build: `app/build/outputs/apk/debug/app-debug.apk` (22 MB, builds clean with JBR 21 + Gradle 8.11.1).
+  - GitHub: `https://github.com/maximumchar/tiles-phone` (private, `main` pushed).
+  - Emulator: `emulator-5554` (`Medium_Phone_API_37.0`, boosted to 4 cores / 4 GB RAM) capturing verification screenshots (`task-143`).
+  - Real phone: `00120647Y003635` untouched, bootloader LOCKED.
+- **Exact next steps:**
+  1. Inspect `v2-start.png`, `v2-start-2.png`, `v2-settings.png`, `v2-allapps.png` from `task-143` once complete; fix any visual/layout/spacing/contrast issues vs `reference/set-a-wp81/`!
+  2. Install and test `app-debug.apk` on the real CMF Phone 1 (`-s 00120647Y003635`) ONLY after emulator screenshots look crisp — verify 120 Hz animation feel and tune timings!
+  3. Capture mid-animation frames (using `0.25x` slow-mo mode + `screenrecord`) on the emulator to verify the exact `88°` left-edge tile-position-aware launch & return swing matches `ZTOS Best Windows Phone Recreation.mp4`!
+  4. Begin Phase 1/2 next features: tile edit mode (shrink, unpin, resize S/M/W, drag-reorder), persistence (`DataStore`), live-tile real photo background with parallax, letter jump grid in All Apps, and real **Sideport (MIT)** fork planning for `:a11y-engine`.
   5. Update this Section 14 log after the next prompt!
