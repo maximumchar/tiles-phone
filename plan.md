@@ -17,7 +17,8 @@
 >   - **Current `maximumchar/tiles-phone` Gradle app** is NOT the final product — it is our **verified design/motion prototype + future preinstalled AOSP system app codebase** (Selawik OFL fonts + exact `ztOS` 3D motion constants already built & verified on emulator!).
 >   - **Why AOSP hasn't been cloned/compiled yet (HARDWARE LIMIT):** This MacBook Air M5 has **16 GB RAM, 67 GB free disk, macOS ARM64**. AOSP requires a **Linux x86_64 host** with **32–64 GB RAM** and **350–450+ GB free disk** (macOS host compilation is unsupported by Google).
 >   - **Bootloader/flash gate (UNCHANGED):** Stay on virtual device / emulator (**Cuttlefish** or **AVD built from our modified AOSP**) until the modified ROM works completely fine; ONLY then unlock/flash CMF Phone 1 (`00120647Y003635`, currently **LOCKED**) with explicit approval + off-device backup + verified stock restore!
-> - **Current Phase:** **Pivot to Full AOSP ROM Fork (Phase B0: Build Box + Patch Series Planning)** — waiting on human choice for Linux build machine (cloud VM / spare PC) + target AOSP base branch (`android-16` / `lineage-23.x` vs `android-17` / VoltageOS).
+> - **Current Phase:** **AOSP Toolkit Ready (Phase B0 → Waiting on Rented Linux Box)** — Android 16 base chosen (matches CMF Phone 1 stock Nothing OS 4.1 & `tetris` trees). Complete turnkey Linux build scripts, Cuttlefish launcher (`1080×2400 @ 420 dpi, 120 Hz`), `aosp/vendor/tiles/` (Selawik fonts + `tiles.mk`), `aosp/PATCH_ROADMAP.md`, and `aosp/RENT_VM_GUIDE.md` are committed & pushed to `maximumchar/tiles-phone`.
+> - **Human next step:** Rent an Ubuntu 24.04 x86_64 machine (recommended: 16–32 vCPU, **64 GB RAM**, **500 GB NVMe**, `/dev/kvm` enabled) per `aosp/RENT_VM_GUIDE.md`, clone `git@github.com:maximumchar/tiles-phone.git`, and kick off `aosp/scripts/01-setup-linux.sh`!
 > - **Private GitHub Repo:** **`https://github.com/maximumchar/tiles-phone`** (`git@github.com:maximumchar/tiles-phone.git`, account `maximumchar`, SSH auth configured via `gh` CLI).
 > - **UPDATED HUMAN DIRECTION (2026-12-21):**
 >   - **Target:** **Pure Windows Phone 8.1 (Nokia Lumia)** full replica — **#1 priority is animations** (match `ztOS` quality!).
@@ -581,3 +582,37 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   4. First Linux milestone: compile stock unmodified **Cuttlefish (`aosp_cf_x86_64_only_phone-userdebug`)**, boot it, verify `adb` + browser viewer (`https://localhost:8443`), then apply **Patch 1 (Selawik system-wide)** → **Patch 2 (Flat widgets + WP 8.1 Nav Bar + Status Bar)** → **Patch 3 (Global WindowManager/Shell Turnstile transitions!)** → **Patch 4 (Action Center + Lock Screen + Settings)**.
   5. Only after the full modified AOSP runs smoothly on Cuttlefish/emulator: port onto `tetris` device trees, verify Jio VoLTE/VoWiFi + backup + stock restore, get explicit human approval, unlock & flash!
   6. Update this Section 14 log after the next prompt!
+
+### Session 6 — 2026-12-21 (Turnkey AOSP build & Cuttlefish toolkit created)
+- **What was done:**
+  - Human confirmed they will **rent a Linux machine** and told agent to pick the easiest base branch & proceed.
+  - Chose **Android 16** as target AOSP base (matches CMF Phone 1 stock Nothing OS 4.1 generation, kernel 6.1, and existing `CMF-Phone1` `16-qpr2` / `lineage-23.x` community trees — fewer HAL mismatches than Android 17).
+  - Created full turnkey AOSP workspace under `aosp/`:
+    - `aosp/RENT_VM_GUIDE.md` — min/recommended VM specs (Ubuntu 24.04 x86_64, 32–64 GB RAM, 400–600 GB NVMe, `/dev/kvm` for Cuttlefish), provider options, SSH browser tunnel instructions.
+    - `aosp/PATCH_ROADMAP.md` — ordered patch queue `0000` (Cuttlefish baseline) → `0001` (Selawik system-wide) → `0002` (flat zero-radius widgets + 20 WP 8 accents) → `0003` (WP 8.1 Status Bar + Nav Bar) → `0004` (global `WindowManager/Shell` Turnstile & tile-launch transitions for ALL apps!) → `0005` (Lock Screen + Action Center + Volume + Power Curtain) → `0006` (`TilesLauncher` `priv-app` default HOME) → `0007` (`Settings` pivot overhaul) → `0008` (`TilesIME` + `tetris` port).
+    - `aosp/scripts/01-setup-linux.sh` — Ubuntu packages, `repo`, `ccache` (100 GB), `/dev/kvm` check.
+    - `aosp/scripts/02-sync-and-build-cuttlefish.sh` — `repo init --partial-clone` + `repo sync` + Cuttlefish build (configurable `AOSP_BRANCH`, checks active `android-16` tags via `git ls-remote`).
+    - `aosp/scripts/03-apply-patches.sh` — idempotent `git am --3way` patch applier + `vendor/tiles` rsync.
+    - `aosp/scripts/04-run-cuttlefish.sh` — launches Cuttlefish matching CMF Phone 1 (`1080×2400`, `420 dpi`, `120 Hz`, `4096 MB`, `4` CPUs).
+    - `aosp/vendor/tiles/` — bundled Selawik TTFs (`selawk*.ttf`) + `SIL OFL 1.1` license + `tiles.mk`.
+  - Validated all 4 bash scripts with `bash -n`, committed & pushed to private `https://github.com/maximumchar/tiles-phone`.
+- **What worked:**
+  - All 4 Linux scripts passed `bash -n` cleanly.
+  - Selawik TTFs copied into `aosp/vendor/tiles/fonts/` ready for Patch `0001`.
+- **What failed / gotchas:**
+  - Do NOT hardcode a guessed `android-16.0.0_rXX` tag before checking `git ls-remote` on the Linux box (`02-sync-and-build-cuttlefish.sh` defaults to `android-latest-release` and prints the exact `git ls-remote` command to pin Android 16).
+  - Verify `TARGET` lunch name (`aosp_cf_x86_64_only_phone-trunk_staging-userdebug` vs release target) right after `source build/envsetup.sh` on the synced branch.
+  - Double-check `/dev/kvm` exists on any cloud VM before paying for a full sync if planning to run Cuttlefish directly on it.
+- **What NOT to do:**
+  - **Do NOT** run `01-setup-linux.sh` or `02-sync-and-build-cuttlefish.sh` on this Mac.
+  - **Do NOT** unlock/flash CMF Phone 1 (`00120647Y003635`) until modified AOSP passes on Cuttlefish AND human explicitly approves.
+- **Current state:**
+  - Repo: `https://github.com/maximumchar/tiles-phone` (private, `main` pushed) — completely ready for `git clone` on the rented Linux box!
+  - Local Android prototype (`:design`, `:launcher`, `:app`) remains intact and verified on Mac `emulator-5554`.
+  - Waiting on: human renting Linux box & sharing connection/output to begin Patch `0000` (Cuttlefish baseline) → Patch `0001`–`0008`.
+- **Exact next steps:**
+  1. Rent Ubuntu 24.04 x86_64 machine per `aosp/RENT_VM_GUIDE.md` and SSH in with `-L 8443:localhost:8443`.
+  2. Clone `git@github.com:maximumchar/tiles-phone.git ~/tiles-phone` and run `01-setup-linux.sh`.
+  3. Check exact `android-16` tag via `git ls-remote`, confirm `lunch` target, run `02-sync-and-build-cuttlefish.sh`, verify unmodified Cuttlefish at `https://localhost:8443`.
+  4. Build Patch `0001` (Selawik system-wide) → `0002` (flat widgets + 20 accents) → `0003` (Status + Nav Bar) → `0004` (Global `WindowManager/Shell` Turnstile!) → `0005`–`0008`, committing each `.patch` back into `aosp/patches/` and pushing to GitHub!
+  5. Update this Section 14 log after the next prompt!
