@@ -33,10 +33,16 @@ Record non-obvious architectural, device, and design decisions here with date an
 9. **Verified Android 16 restricted-settings appop:**
    - Confirmed directly on device: `ACCESS_RESTRICTED_SETTINGS` (not `RESTRICTED_SETTINGS_ALLOWED`).
 
-## Open decisions (waiting on human)
-- Tile grid width: 4 small cells across (WP 8.0) vs 6 small cells across (WP 8.1 large-screen mode).
-- Sideport reuse: fork MIT logic vs clean rewrite.
-- Private use only vs public release later.
-- Whether to install `cmdline-tools` + Android 16 (`android-36`) emulator image vs using existing `Medium_Phone_API_37.0` (API 37, same `1080×2400` @ `420 dpi` screen).
-- Tall-screen (20:9 = 1066.67 WP units vs 800) strategy: more tile rows (preferred) vs extra breathing room.
-- Post-10051 optional features (tile transparency slider, wider color palette, swipe-between-songs): keep off for good vs Phase 9 optional.
+## Open decisions (updated 2026-12-21)
+- **DECIDED — Banking baseline:** All 5 installed payment apps (`FamApp`, `GPay`, `BHIM`, `super.money`, `Paytm`) work with Niagara + KDE Connect a11y service; human explicitly deprioritized banking/root-hiding in favor of maximum WP 8.1 OS authenticity.
+- **DECIDED — Fidelity target:** Pure **Windows Phone 8.1 (Nokia Lumia)** replica (not W10M hybrid drift), with ztOS-grade 3D animations as **#1 priority**.
+- **DECIDED — Tile grid default:** **3 medium columns across (= 6 small cells, WP 8.1 large-screen mode)** — matches 6.67" `1080×2400` and ztOS default; optional 2-column toggle.
+- **DECIDED — Sideport reuse:** **Fork Sideport logic (MIT)** for third-party app re-rendering.
+- **DECIDED — Distribution:** **Private use only**, pushed to a **private GitHub repo** (needs `gh` CLI installed/authed or empty repo URL from human).
+- **DECIDED — Carrier:** **Jio** (for VoLTE/VoWiFi checks on any future ROM).
+- **STILL OPEN:**
+  - Does the user also drop the **stock Nothing camera** requirement if pursuing a custom Android ROM (Layer B), or must `com.nothing.camera` still work?
+  - Top **5–10 daily apps** for Phase 5 recipes (user asked what recipes are — explained in reply).
+  - Compute for Layer B AOSP ROM build: MacBook Air M5 (16 GB RAM, 67 GB free) **cannot** compile full AOSP locally — will user rent/use a Linux build box (32+ GB RAM, 300+ GB disk) once Layer A+/motion engine works, or start with Layer A+ and emulator first?
+  - Explicit approval before ANY bootloader unlock / wipe / flash (bootloader is still **LOCKED**).
+  - Whether to install `cmdline-tools` + Android 16 (`android-36`) emulator system image vs using existing `Medium_Phone_API_37.0` AVD.

@@ -12,7 +12,16 @@
 >   5. Exact current state & git status.
 >   6. What to do next (specific, actionable).
 >   The human only passes `plan.md` to new conversations when switching accounts/limits, so `plan.md` must stay completely self-contained.
-> - **Current Phase:** **Phase 0 — Setup, safety, and measurements** (in progress; waiting on human answers to Phase 0 questions + banking tolerance check + reference captures + confirmation to scaffold the Gradle repo).
+> - **Current Phase:** **Phase 0 → ready to scaffold** (human answered most Phase 0 questions on 2026-12-21; waiting only on: camera requirement for ROM, top 5–10 apps, GitHub private repo setup, Linux build box decision for full AOSP ROM, and confirmation to start coding the **animation-first** Gradle project on emulator).
+> - **UPDATED HUMAN DIRECTION (2026-12-21):**
+>   - **Target:** **Pure Windows Phone 8.1 (Nokia Lumia)** full replica — **#1 priority is animations** (match `ztOS` quality!).
+>   - **Grid:** **3 medium columns across (= 6 small cells, WP 8.1 large-screen mode)** — chosen for 6.67" `1080×2400` (optional 2-col toggle).
+>   - **Banking/UPI:** Human confirmed all 5 installed apps work today AND said banking/root-hiding is NOT a blocker anymore — wants a **true custom Android OS/ROM** as close to Windows Phone 8.1 as possible (with full Android app compatibility). *(Hard stop still applies: NEVER unlock/flash/wipe/root without explicit per-step human approval + backup + stock restore check!)*
+>   - **Sideport:** **Fork his logic (MIT).**
+>   - **GitHub:** **Private use only** — create a **private GitHub repo** and push there (`gh` CLI not installed yet; SSH key `~/.ssh/id_ed25519` exists, not yet added/verified to GitHub).
+>   - **Carrier:** **Jio** (VoLTE/VoWiFi checks on any future ROM).
+>   - **`ztOS` reference analyzed (`upstream/ztOS`, gitignored, 12 MB sparse clone):** Not Android (Arch Linux ARM + Wayland `ztMETRO` C/GLES2 shell for Galaxy S9), so it cannot flash to CMF Phone 1 (`mt6878`). **HOWEVER**, we extracted its **exact Lumia-measured WP 8.1 animation constants, 3D projection (`FOV=34°`), `uixrender.dll` `wp_log`/`wp_exp` formulas, launch/exit tile choreography, and turnstile timings** into `docs/DESIGN_SPEC.md` §5!
+>   - **Reference pack received:** 8 WP 8.1 screenshots + `ZTOS Best Windows Phone Recreation.mp4` (138s, 718×1280 @ 30fps) in `reference/set-a-wp81/` (gitignored).
 > - **CRITICAL REAL-DEVICE CORRECTIONS (2026-12-21, measured via ADB):**
 >   - **Bootloader is LOCKED** (`ro.boot.verifiedbootstate=green`, `ro.boot.flash.locked=1`, `ro.boot.vbmeta.device_state=locked`). Earlier text said "already unlocked (human-reported)" — **that was wrong on the actual phone.** Do NOT unlock it (it wipes the phone!).
 >   - **Nothing OS version is `4.1`**, not `4.0` (`ro.nothing.version.id=4.1`, `ro.build.display.id=B4.1-261028-1606`, Android 16 / SDK 36, security patch `2026-11-01`).
@@ -345,17 +354,18 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
 
 ---
 
-## 12. Questions for the human (Phase 0 — OPEN)
-1. **Expandable Start & optional extras:** What did you mean by "more spacing ... you can expand those" on W10 Mobile (more columns, bigger tiles, wider spacing)? Keep post-10051 extras (transparency slider, wider palette) off for good, or Phase 9 optional?
-2. **Daily driver / banking:** Confirm FamApp (`com.fampay.in`) + GPay + BHIM + super.money + Paytm are all working **right now** (with Niagara launcher + KDE Connect accessibility service already active). Any **other** bank apps that must work?
-3. **Carrier:** Which carrier (Jio / Airtel / etc.) for VoLTE/VoWiFi notes? *(Android version already measured: Android 16 / Nothing OS 4.1.)*
-4. **Top 5–10 apps** for Phase 5 recipes.
-5. **Tile grid preference:** 4 small cells across (WP 8.0) or 6 small cells across (WP 8.1 large-screen mode)?
-6. **Reference pack:** Can you supply screenshots/recordings into `/Users/ashishdulapalli/tiles-phone/reference/`?
-7. **Distribution:** Private use only, or public release later?
-8. **Sideport reuse:** Fork Sideport's logic (MIT, faster) or rewrite cleanly from the analysis?
-9. **Bootloader correction check:** You previously mentioned the bootloader was unlocked, but ADB reports **`LOCKED`** (`green`, `flash.locked=1`, `vbmeta.device_state=locked`). Good news for banking! Confirm we should keep it locked and stay purely on Layer A.
-10. **Build machine:** Confirmed current host is MacBook Air M5, 16 GB RAM, 67 GB free disk (great for Layer A + emulator; not enough for local AOSP Layer B builds). Any separate Linux build box, or Layer A only?
+## 12. Questions for the human (Phase 0 — MOSTLY ANSWERED 2026-12-21)
+1. **Expandable Start & target:** **ANSWERED** — Pure **Windows Phone 8.1 (Nokia Lumia)** replica; animations are #1 priority.
+2. **Daily driver / banking:** **ANSWERED** — All 5 installed apps (`FamApp`, `GPay`, `BHIM`, `super.money`, `Paytm`) work today; human deprioritized banking in favor of a full WP 8.1 Android OS.
+3. **Carrier:** **ANSWERED** — **Jio** (Android 16 / Nothing OS 4.1 measured).
+4. **Top 5–10 apps** for Phase 5 recipes — **OPEN** (human asked what recipes are; explained in Session 2 reply).
+5. **Tile grid preference:** **DECIDED BY AGENT** — **3 medium columns across (6 small cells, WP 8.1 large-screen mode)** for 6.67" `1080×2400` (matches ztOS default); 2-col toggle optional.
+6. **Reference pack:** **RECEIVED** — 8 WP 8.1 images + `ZTOS Best Windows Phone Recreation.mp4` in `reference/set-a-wp81/`.
+7. **Distribution:** **ANSWERED** — **Private use only**, push to a **private GitHub repo**.
+8. **Sideport reuse:** **ANSWERED** — **Fork Sideport's logic (MIT)**.
+9. **Camera constraint & bootloader:** **OPEN** — Confirm whether dropping banking also drops the **"must keep stock Nothing camera"** requirement for a custom ROM (Layer B). Bootloader is still **LOCKED**; unlocking wipes data and requires explicit approval.
+10. **Build machine for Layer B custom Android ROM:** **OPEN** — MacBook Air M5 (16 GB RAM, 67 GB free) **cannot** compile full AOSP locally (needs Linux, 32+ GB RAM, 300+ GB SSD). Does the human have / want to rent a Linux build box (e.g. cloud VM) for the full ROM, while we build & nail the **ztOS-exact OpenGL ES 2 / Compose WP 8.1 shell & animations** locally first?
+11. **GitHub setup:** **OPEN** — Install `gh` CLI (`brew install gh` + `gh auth login`) or create an empty private repo on github.com and share the URL so we can push.
 
 ---
 
@@ -410,3 +420,41 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   4. Verify whether to use existing `Medium_Phone_API_37.0` AVD or install `cmdline-tools` + `android-36` arm64 Play Store system image (check disk space first: currently 67 GB free).
   5. Build minimal skeleton APK, run on emulator with `scripts/emulator-shot.sh`, capture screenshot, verify zero errors, then install on phone (`00120647Y003635`) and verify Phase 0 acceptance criteria.
   6. Update this Section 14 log after the next prompt!
+
+### Session 2 — 2026-12-21 (Human pivot to pure WP 8.1 + ROM goal + `ztOS` deep dive)
+- **What was done:**
+  - Recorded human answers: all 5 banking/UPI apps work today; pure WP 8.1 (Nokia Lumia) target; fork Sideport (MIT); private GitHub repo; carrier is **Jio**; human strongly wants a full custom **Android ROM** as close to WP 8.1 as possible with **ztOS-level animations as #1 priority**.
+  - Inspected `/Users/ashishdulapalli/tiles-phone/reference/set-a-wp81/`: found **8 WP 8.1 screenshots** + **`ZTOS Best Windows Phone Recreation.mp4`** (`718×1280`, 30fps, 138.4s, 26.5 MB). Viewed all 8 images + generated an `ffmpeg` 7×4 contact sheet of the video in scratch storage.
+  - Sparse-cloned `Zerone-Laboratories/ztOS` (`--depth 1 --filter=blob:none --no-cone`) into gitignored `/Users/ashishdulapalli/tiles-phone/upstream/ztOS/` (**12 MB** only).
+  - Extracted **exact Lumia-measured WP 8.1 motion constants & easing equations** from `ztmetro/ztmetro.c` and `ztmetro/core/zrnmetrocore.{h,c}` (FOV `34°`, `wp_g`/`wp_log`/`wp_exp` from `uixrender.dll`, `LAUNCH_BEZIER(0.2,0,0,1)`, `TILT_DEG=14°`, `TILE_OUT_DEG=88°`, `TILE_IN_DEG=69.8°`, `TILE_ROW_MS=50`, `TILE_LEFT_MS=51`, `TILE_SMALL_EARLY_MS=33`, `TILE_LAST_LATE_MS=70`, `TILE_TAPPED_WAIT_MS=80`, `TILE_OUT_LIFE_MS=180`, `TURN_GAP_MS=110-170`, `APP_IN_MS=300-520`, `ROW_OUT_MS=128`, `ROW_IN_MS=180`, `ROW_STAGGER_MS=33`, `SHADE_MS=260`, toast `300/199 ms`). Saved full spec in `docs/DESIGN_SPEC.md` §5.
+  - Found CMF Phone 1 (`tetris`) custom ROM repos: official `NothingOSS/android_kernel_6.1_nothing_mt6878` + `CMF-Phone1` org (`android_device_mediatek_sepolicy_vndr`, `android_device_nothing_Tetris-kernel`, `android_hardware_mediatek`, `vendor_mica`, `frameworks_native` — pushed Dec 2025, `16-qpr2` / `lineage-23.x`).
+  - Checked GitHub SSH auth (`~/.ssh/id_ed25519` exists, `Host key verification failed` — non-interactive; `gh` CLI is NOT installed).
+  - Updated `.gitignore` (added `upstream/`), `docs/DESIGN_SPEC.md`, `docs/DECISIONS.md`, `docs/LICENSES.md`, and `plan.md`.
+- **What worked:**
+  - `git clone --depth 1 --filter=blob:none` + `--no-cone` sparse checkout bypassed GitHub REST API rate limit and pulled only 12 MB of `ztOS`.
+  - All 8 WP 8.1 images and the `ffmpeg` contact sheet loaded and look crystal clear.
+  - Exact Lumia 820 / WP 8.1 animation math extracted cleanly from `ztmetro.c`.
+  - `ffmpeg`, `ffprobe`, `yt-dlp`, `brew`, `curl`, `jq` are all installed.
+- **What failed / gotchas:**
+  - GitHub unauthenticated REST API hit rate limit (`403 rate limit exceeded`) after the first 2 calls — use `git` clone or authenticated `gh` instead.
+  - First `git sparse-checkout set` failed because cone mode rejects filenames (`README.md`, `ztmetro/ztmetro.c`) — fixed with `--no-cone`.
+  - `ssh -T git@github.com` failed non-interactive host key verification; `gh` CLI not installed.
+  - `ztOS` is **Arch Linux ARM + Wayland (`wlroots` + C/GLES2)**, NOT Android, and runs Android apps via Waydroid — **cannot** flash to CMF Phone 1 (`mt6878`).
+  - `ztOS` license is `GPL-3.0-or-later` root / `GPL-2.0-or-later` in `ztmetro.c` — re-implement cleanly in Kotlin/GLES, don't blindly copy GPL code into an MIT/mixed codebase.
+  - `CMF-Phone1` org repos inspected are from **Dec 2025** (`16-qpr2`) — check newer `tetris` trees (VoltageOS/Bliss/EvoX/eOS) before any ROM build.
+- **What NOT to do:**
+  - **Do NOT** commit `upstream/` (nested git repo) or `reference/` (private screenshots/video) to GitHub!
+  - **Do NOT** try to port Arch Linux `ztOS` directly onto `mt6878` (no mainline Linux support). Use `ztOS` as our **animation/math/UX blueprint** and build on **Android**!
+  - **Do NOT** unlock bootloader / flash / wipe / root without explicit step-by-step approval + off-device backup + verified stock Nothing OS 4.1 restore package.
+  - **Do NOT** try to compile AOSP locally on this MacBook Air M5 (16 GB RAM, 67 GB free disk).
+  - **Do NOT** use JDK 25 for Gradle 8.11.1 — use JBR 21.0.11.
+- **Current state:**
+  - Workspace: `/Users/ashishdulapalli/tiles-phone/` (updated docs committed locally; **not pushed to GitHub yet**).
+  - `upstream/ztOS` (12 MB, gitignored) ready for animation & layout study.
+  - Real phone untouched (`00120647Y003635`, bootloader LOCKED).
+- **Exact next steps:**
+  1. Confirm with human: (a) stock camera dropped or kept for ROM? (b) top 5–10 apps for recipes? (c) start building the **animation-first Tiles Android shell** locally (with `ztOS`-exact `FOV=34°` + `wp_log`/`TILE_OUT_DEG=88°` 3D motion renderer, ready to become a ROM system app later!) while deciding on a Linux cloud build box for full AOSP Layer B ROM compilation? (d) install `gh` (`brew install gh`) or share an empty private GitHub repo URL to push?
+  2. Immediately scaffold the Gradle multi-module Android project (`JAVA_HOME=jbr-21.0.11`, `compileSdk=36`, Kotlin + Jetpack Compose + **custom OpenGL ES 2 / 4×4 matrix tile-motion engine**!).
+  3. Build & verify **Phase 1 prototype**: exact `ztOS`-spec Start screen (3 medium cols / 6 small cells, Selawik font, WP 8.1 dark theme, press-tilt `Log(10)`, **tile-position-aware 3D launch/exit**, turnstile) on the emulator with `scripts/emulator-shot.sh`, then on the CMF Phone 1 at **120 Hz**!
+  4. Download Selawik font TTFs (SIL OFL 1.1) and verify/record license notice.
+  5. Update this Section 14 log after the next prompt!

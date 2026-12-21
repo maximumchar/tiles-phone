@@ -21,3 +21,6 @@ reference/recordings/*
 # Local temp shots & logs
 emulator-shot.png
 *.log
+
+# External reference clones (do not commit nested git repos)
+upstream/

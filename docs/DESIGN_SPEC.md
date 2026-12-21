@@ -79,8 +79,67 @@ Case rules `[S]`:
 - Background, Foreground, Chrome, Subtle, ContrastBackground, ContrastForeground, Accent, Disabled, Semitransparent: **`[M]` measure from Set A reference captures**.
 - Default theme: Dark (AMOLED battery savings). Avoid pure `#000000` or `#FFFFFF` as a *tile* background `[S]`.
 
-## 5. Tiles, App Bar, Motion — To Be Measured `[M]`
-- Tile cell size (4-col vs 6-col), exact 8.1 tile gap `[V]`, tile corner radius = `0` `[S]`.
-- App Bar collapsed & expanded heights `[M]`.
-- Signature tile-position-aware launch & exit animation angles, rotation axes, stagger delays, durations, easing `[M]` from reference recordings + WP Toolkit source.
-- Turnstile, Swivel, Slide, Tilt parameters `[M]`.
+## 5. Tiles, App Bar, Motion — Sourced from `ztOS` (`Lumia 820` 60fps & `WP 8.1` 30fps captures + `uixrender.dll`)
+
+> Verified 2026-12-21 by inspecting `Zerone-Laboratories/ztOS` (`ztmetro/ztmetro.c` & `ztmetro/core/zrnmetrocore.{h,c}`), which timed these constants directly off real Lumia recordings and `UIXMobile` / `uixrender.dll`. Re-implement cleanly in Kotlin/Compose/GLES; tune final feel at 120 Hz on the CMF Phone 1.
+
+### 5.1 Start Grid Decision (CMF Phone 1, 6.67" `1080×2400`)
+- **Default: 3 medium columns across (= 6 small cells across, WP 8.1 large-screen mode)** — matches Lumia 1520/930 proportions and `ztOS` default (`columns = 3`).
+- Optional toggle: 2 medium columns (4 small cells, WP 8.0 style).
+
+### 5.2 Projection & Easing Equations `[S: ztOS]`
+- **Single perspective projection:** vertical FOV = **`34°`** (`FOV_DEG = 34`). Every tile, bar, and page is a textured quad with a 4×4 model matrix under one perspective camera.
+- **WP `uixrender.dll` easing curve:**
+  - `g(t, b) = (b^t - 1) / (b - 1)` (equals `t` when `b == 1`)
+  - `Exp(w) = g(t, w)` (accelerating)
+  - `Log(w) = g(t, 1 / w)` (decelerating; `Log(10)` lifts a pressed tile!)
+- **Launch Bezier:** `cubic-bezier(0.2, 0.0, 0.0, 1.0)` (`LAUNCH_BEZIER_X1=0.2, Y1=0.0, X2=0.0, Y2=1.0`).
+- **Live-tile rock-back overshoot:** back-ease-out (`c1 = 1.70158 * overshoot / 0.1`, `c3 = c1 + 1`, `1 + c3*(t-1)^3 + c1*(t-1)^2`).
+- **Exponential ease-out (default):** `(1 - 2^(-10*t)) / (1 - 1/1024)` (and reversed for ease-in).
+
+### 5.3 Press Tilt `[S: ztOS]`
+| Constant | Value | Note |
+| --- | --- | --- |
+| `TILT_DEG` | `14°` | Max lean toward finger |
+| `TILT_LIFT` | `40 pt` | Max far-end rise |
+| `PRESS_SINK` | `0.045` (`MAGNET_SINK = 0.12` center press) | Share of eye distance |
+| `TILT_IN_MS` | `70–90 ms` | Press down |
+| `TILT_OUT_MS` | `200 ms` | Release on `Log(10)` |
+| `MAGNET_RANGE` | `188 pt` | WP 250 px on 480-wide screen |
+
+### 5.4 Signature Tile-Position-Aware Launch & Exit `[S: ztOS]`
+| Constant | Value | Note |
+| --- | --- | --- |
+| `TILE_OUT_DEG` | `88°` | Tile swings edge-on around its **left edge**, right edge toward viewer |
+| `TILE_OUT_DEPTH` | `0.09` | Share of eye distance pulled closer |
+| `TILE_OUT_LIFE_MS` | `180 ms` | Single tile exit life (Lumia raw was 85 ms; 180 ms gives ~1.0 deg/ms symmetry) |
+| `TILE_OUT_SWEEP_L / R` | `0.047 / 0.098` | Horizontal sweep left, share of screen width |
+| `TILE_ROW_MS` | `50 ms` | Stagger from bottom row up |
+| `TILE_LEFT_MS` | `51 ms` | Left neighbor departs after right neighbor |
+| `TILE_SMALL_EARLY_MS` | `33 ms` | Small tiles depart sooner |
+| `TILE_LAST_LATE_MS` | `70 ms` | Top-left tile departs later |
+| `TILE_TAPPED_WAIT_MS` | `80 ms` | Tapped tile lingers alone before exiting |
+| `TILE_TAPPED_LIFE_MS` | `out_ms × (55/85)` | Tapped tile's quicker exit (~116 ms at 180 ms base) |
+| `TILE_IN_DEG` | `69.8°` | Returning tiles start turned away |
+| `TILE_IN_DEPTH` | `0.182` | Share of eye distance behind screen |
+| `TILE_JITTER_MS / SPEED / TRAVEL` | `6 ms / 0.05 / 0.15` | Subtle organic per-tile variation |
+| `TURN_GAP_MS / BACK_GAP_MS` | `110–170 ms` | Black beat between Start leaving and app swinging in |
+| `APP_IN_MS` | `300–520 ms` | App swings in from behind (`TURN_IN_DEG = 80°`) |
+| `APP_OUT_MS` | `250 ms` | App swings away on close (`TURN_OUT_DEG = 80°`) |
+| `LAUNCH_MS / FLIP_DEG / XFADE_MS` | `380 ms / 180° / 300 ms` | Alternate splash-flip constants (`ztmetro.c:22364`) |
+
+### 5.5 Page Turnstile (In-App Rows) `[S: ztOS]`
+| Constant | Value | Note |
+| --- | --- | --- |
+| `ROW_OUT_MS` | `128 ms` | `UIXMobile TurnstileForwardOut` |
+| `ROW_IN_MS` | `180 ms` | Incoming row |
+| `ROW_STAGGER_MS` | `33 ms` | Between consecutive rows |
+| `ENTER_STAGGER_MS / ROW_MS / TITLE_MS` | `28 / 190 / 200 ms` | App first-page entrance |
+| `ENTER_HOLD_MS` | `60 ms` | Before a touch may cut entrance short |
+| `GAP_MS` | `120 ms` | Black gap between pages |
+| `TURN_OUT_DEG / TURN_IN_DEG` | `50° / 80°` | Row swing around left edge |
+
+### 5.6 Chrome Timings `[S: ztOS]`
+- Action Center shade settle: `SHADE_MS = 260 ms`, `SHADE_TOP = 50`, `SHADE_SIDE = 4`, `SHADE_GAP = 3`, 4 quick actions across (each a tilting quad).
+- Toast: swivel in `300 ms`, swivel out `199 ms`.
+- Still to measure `[M]` from `reference/set-a-wp81/` captures: exact dark/light theme role hex values, exact tile gap & WP 8.1 App Bar height, exact Nav Bar height & glyphs.
