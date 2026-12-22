@@ -1,21 +1,70 @@
 package com.tiles.launcher
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.tiles.design.TileAccent
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 
 /**
- * Lightweight local persistence for WP 8.1 Start layout & accent color (SharedPreferences + org.json).
- * Zero extra dependencies; survives restarts & reboots.
+ * Lightweight local persistence for WP 8.1 Start layout, accent color & parallax wallpaper.
+ * Uses SharedPreferences + org.json + filesDir JPEG; zero extra dependencies.
  */
 object TileStore {
     private const val PREFS = "tiles_launcher_prefs"
     private const val KEY_TILES = "start_tiles_json"
     private const val KEY_ACCENT = "accent_name"
+    private const val KEY_PARALLAX = "start_parallax_enabled"
+    private const val WALLPAPER_FILE = "start_wallpaper.jpg"
     private const val COLS = 6
+
+    fun loadParallaxEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PARALLAX, false)
+
+    fun saveParallaxEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PARALLAX, enabled)
+            .apply()
+    }
+
+    fun getWallpaperFile(context: Context): File = File(context.filesDir, WALLPAPER_FILE)
+
+    fun loadWallpaperBitmap(context: Context): Bitmap? {
+        val file = getWallpaperFile(context)
+        if (!file.exists()) return null
+        return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+    }
+
+    fun saveWallpaperFromUri(context: Context, uri: Uri): Bitmap? {
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            }
+            var sample = 1
+            while (bounds.outWidth / sample > 1200) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, opts)
+            } ?: return null
+            FileOutputStream(getWallpaperFile(context)).use { out ->
+                bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            }
+            bmp
+        }.getOrNull()
+    }
+
+    fun clearWallpaper(context: Context) {
+        runCatching { getWallpaperFile(context).delete() }
+    }
 
     fun loadAccent(context: Context): TileAccent {
         val name = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -129,6 +178,19 @@ object TileStore {
         val nextRow = (target.row + deltaRow).coerceAtLeast(0)
         val updated = tiles.map {
             if (it.id == tileId) it.copy(row = nextRow) else it
+        }
+        return packCollisionFree(updated, priorityId = tileId)
+    }
+
+    fun moveTileTo(tiles: List<TileItem>, tileId: String, targetCol: Int, targetRow: Int): List<TileItem> {
+        val updated = tiles.map { tile ->
+            if (tile.id != tileId) {
+                tile
+            } else {
+                val clampedCol = targetCol.coerceIn(0, COLS - tile.span.colSpan)
+                val clampedRow = targetRow.coerceAtLeast(0)
+                tile.copy(col = clampedCol, row = clampedRow)
+            }
         }
         return packCollisionFree(updated, priorityId = tileId)
     }

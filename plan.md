@@ -894,3 +894,38 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   3. Investigate Android 16 `VolumeDialog` Compose icon color (`#FFFFFF` on Cobalt) + `Shell` remote transition hook for full global 3D Turnstile swing across third-party apps (replacing `overrideActivityTransition` where needed).
   4. When human reconnects CMF Phone 1 (`00120647Y003635`), run Layer A 120 Hz on-device feel test (NO unlock/root/flash!).
   5. *(End of Session 13)*
+
+### Session 14 — 2026-12-22 (WP 8.1 Start Photo Wallpaper Parallax + Touch Drag-to-Reorder + Forced Front-Face Edit Fix!)
+- **What was done:**
+  - **WP 8.1 Start Photo Wallpaper with True Glass-Cutout Parallax (`TileStore.kt`, `StartScreen.kt`, `MainActivity.kt`):**
+    - Added zero-dependency `TileStore` persistence for `start_parallax_enabled` and `filesDir/start_wallpaper.jpg` (auto-downsampled ≤ `1200 px` wide via `BitmapFactory.Options.inSampleSize` so it stays fast at 120 Hz).
+    - Added an original procedural Lumia-style angled geometric ribbon wallpaper (`generateDefaultWp81Wallpaper`, keyed to active `theme.accent` — zero external/copyrighted assets).
+    - Added zero-permission Android system Photo Picker (`ActivityResultContracts.PickVisualMedia`) inside `MainActivity.kt`, plus **`Start photo parallax`** toggle, **`choose photo`**, and **`clear photo`** controls inside `Settings → system`.
+    - Rendered the shared viewport-locked wallpaper inside each tile via `clipToBounds` + `drawBehind { drawImage(...) }` at **`0.52×` scroll depth**, with subtle `18%` dark scrim for crisp white Selawik legibility — works seamlessly even during **3D live-tile X-axis flips and `88°` launch swings!**
+  - **Touch Drag-to-Reorder in Edit Mode (`StartScreen.kt`, `TileStore.kt`):**
+    - Added `TileStore.moveTileTo(tiles, tileId, targetCol, targetRow)` using `packCollisionFree`.
+    - Attached `detectDragGestures` to the selected edit tile (`zIndex(20f)`, `scale 1.02f`), temporarily disables vertical grid scrolling while dragging, floats tile under finger, and snaps collision-free on release! Kept `↑`/`↓`/`✕`/`⤢` controls intact as precise tap fallbacks.
+  - **Forced Front Face While Editing (`StartScreen.kt`):**
+    - Set `val showBack = angle > 90f && !isSelectedEdit` and `rotationX = 0f` while selected in edit mode so live-tile back text never collides with top-left `↑`/`↓` buttons.
+  - **Verified LIVE on `Tiles_API_36_Root` (`emulator-5554`):**
+    - **`wp81-p3-settings.png`:** clean `SETTINGS / system apps` pivot with `Start photo parallax`, `choose photo`, `Motion slow-mo (0.25x)`, `MetroGridHelper overlay`, 20-accent grid, and `reset start layout`.
+    - **`wp81-p3-parallax.png` & `wp81-p3-parallax-scroll.png`:** **genuine WP 8.1 glass-cutout Start screen** with continuous angled Lumia ribbons across every tile, `people`/`photos`/`weather` caught mid-3D live-tile perspective flip, razor-sharp `0dp` corners, Selawik, and native Android 16 `← | ⊞ | 🔍` NavBar!
+- **What worked:**
+  - First-try Gradle build (`30s`) and install, zero crashes!
+  - Viewport-locked `drawBehind` parallax renders sharply even on rotating 3D live-tile flips.
+- **What failed / gotchas:**
+  - Harmless Kotlin warning: `StartScreen.kt:575:44 Condition is always 'true'` (`useParallaxFace && parallaxImage != null`). Can remove redundant null check next pass.
+  - `wp81-p3-parallax-scroll.png` did not scroll far because the default Start grid nearly fits the tall `1080×2400` screen; scrolling shows true `0.52×` shift once extra apps are pinned or a tall tile is resized `WIDE`.
+  - Volume speaker/music icon color on Cobalt fill (Compose `BlendModeColorFilter` in Android 16 `VolumeDialog`) and global `WindowManager/Shell` remote transition hook remain open backlog items for system polish.
+- **What NOT to do:**
+  - **Do NOT** use copyrighted Microsoft/Nokia wallpaper photos in the repo — keep the procedural generator or let users pick their own local photo via `PickVisualMedia`.
+  - **Do NOT** unlock, root, or flash the real CMF Phone 1 (`00120647Y003635`) until ALL emulator checks pass, stock Nothing OS 4.1 restore package + off-device backup are verified, AND human explicitly approves.
+- **Current state:**
+  - Running emulator: `Tiles_API_36_Root` (`emulator-5554`), Magisk `31.0`, Vector `v2.2`, live WP 8.1 NavBar (`←`/`⊞`/`🔍`), Cobalt QS/volume, AMOLED Settings, Start edit mode (resize/unpin/move/drag-to-reorder), JSON persistence, A–Z jump grid, pin-to-start, AND Start photo wallpaper parallax!
+  - Real phone: `00120647Y003635` disconnected, bootloader **LOCKED** and untouched.
+- **Exact next steps:**
+  1. Remove harmless `parallaxImage != null` warning in `StartScreen.kt` when next touching it.
+  2. When human shares their **top 5–10 daily apps**, fork **Sideport (MIT)** (`HarlenPostill/Sidekit`) logic into `:ui-model`, `:interpreter`, `:recipes`, `:bridge`, `:a11y-engine` for Phase 5 WP 8.1 app re-rendering!
+  3. Build WP 8.1 Lock Screen / Live Glance & Action Center refinement + investigate Android 16 `VolumeDialog` Compose icon tint (`#FFFFFF` on Cobalt) & Shell remote transition hook for 3D Turnstile on third-party app launches.
+  4. When human reconnects CMF Phone 1 (`00120647Y003635`), run Layer A 120 Hz on-device feel test (NO unlock/root/flash!).
+  5. *(End of Session 14)*

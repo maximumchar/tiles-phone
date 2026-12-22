@@ -2,11 +2,15 @@ package com.tiles.app
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -110,7 +114,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val initialAccent = remember { TileStore.loadAccent(this@MainActivity) }
             val initialTiles = remember { TileStore.loadTiles(this@MainActivity) }
+            val initialParallax = remember { TileStore.loadParallaxEnabled(this@MainActivity) }
+            val initialWallpaper = remember { TileStore.loadWallpaperBitmap(this@MainActivity) }
             var accent by remember { mutableStateOf(initialAccent) }
+            var parallaxEnabled by remember { mutableStateOf(initialParallax) }
+            var wallpaperBitmap by remember { mutableStateOf<Bitmap?>(initialWallpaper) }
             var showGridOverlay by remember { mutableStateOf(false) }
             var slowMotion by remember { mutableStateOf(false) }
             var route by remember { mutableStateOf<ShellRoute>(initialRoute) }
@@ -127,6 +135,20 @@ class MainActivity : ComponentActivity() {
             var statusBanner by remember { mutableStateOf<String?>(null) }
             val pageExitProgress = remember { Animatable(0f) } // 0 = visible, 1 = swung away
             val scope = rememberCoroutineScope()
+
+            val pickPhotoLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.PickVisualMedia(),
+            ) { uri ->
+                if (uri != null) {
+                    val saved = TileStore.saveWallpaperFromUri(this@MainActivity, uri)
+                    if (saved != null) {
+                        wallpaperBitmap = saved
+                        parallaxEnabled = true
+                        TileStore.saveParallaxEnabled(this@MainActivity, true)
+                        statusBanner = "start photo updated"
+                    }
+                }
+            }
 
             val slowMoFactor = if (slowMotion) 4.0f else 1.0f
             val theme = remember(accent) { wpDarkTheme(accent.color) }
@@ -215,10 +237,13 @@ class MainActivity : ComponentActivity() {
                                         tiles = tiles,
                                         slowMoFactor = slowMoFactor,
                                         launchRevision = launchRevision,
+                                        parallaxEnabled = parallaxEnabled,
+                                        wallpaperBitmap = wallpaperBitmap,
                                         editingTileId = editingTileId,
                                         onEditingTileChange = { editingTileId = it },
                                         onResizeTile = { id -> updateTiles(TileStore.cycleTileSpan(tiles, id)) },
                                         onMoveTileRow = { id, delta -> updateTiles(TileStore.moveTileRow(tiles, id, delta)) },
+                                        onDropTile = { id, col, row -> updateTiles(TileStore.moveTileTo(tiles, id, col, row)) },
                                         onUnpinTile = { id ->
                                             updateTiles(TileStore.unpinTile(tiles, id))
                                             editingTileId = null
@@ -276,6 +301,22 @@ class MainActivity : ComponentActivity() {
                                             onSelectAccent = {
                                                 accent = it
                                                 TileStore.saveAccent(this@MainActivity, it)
+                                            },
+                                            parallaxEnabled = parallaxEnabled,
+                                            hasCustomPhoto = wallpaperBitmap != null,
+                                            onToggleParallax = {
+                                                parallaxEnabled = it
+                                                TileStore.saveParallaxEnabled(this@MainActivity, it)
+                                            },
+                                            onChoosePhoto = {
+                                                pickPhotoLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                                )
+                                            },
+                                            onClearPhoto = {
+                                                TileStore.clearWallpaper(this@MainActivity)
+                                                wallpaperBitmap = null
+                                                statusBanner = "using default lumia wallpaper"
                                             },
                                             showGridOverlay = showGridOverlay,
                                             onToggleGrid = { showGridOverlay = it },
@@ -489,6 +530,11 @@ private fun TurnstilePageContainer(
 private fun WpSettingsPivotScreen(
     selectedAccent: TileAccent,
     onSelectAccent: (TileAccent) -> Unit,
+    parallaxEnabled: Boolean,
+    hasCustomPhoto: Boolean,
+    onToggleParallax: (Boolean) -> Unit,
+    onChoosePhoto: () -> Unit,
+    onClearPhoto: () -> Unit,
     showGridOverlay: Boolean,
     onToggleGrid: (Boolean) -> Unit,
     slowMotion: Boolean,
@@ -528,6 +574,44 @@ private fun WpSettingsPivotScreen(
         Spacer(modifier = Modifier.height(scale.wp(16f)))
 
         if (activeTab == 0) {
+            WpToggle(
+                title = "Start photo parallax",
+                checked = parallaxEnabled,
+                onCheckedChange = onToggleParallax,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(scale.wp(10f)),
+                modifier = Modifier.padding(bottom = scale.wp(8f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .border(scale.wp(2f), theme.foreground)
+                        .clickable { onChoosePhoto() }
+                        .padding(horizontal = scale.wp(14f), vertical = scale.wp(8f)),
+                ) {
+                    Text(
+                        text = "choose photo",
+                        color = theme.foreground,
+                        fontFamily = SelawikRegular,
+                        fontSize = scale.fontSmall,
+                    )
+                }
+                if (hasCustomPhoto) {
+                    Box(
+                        modifier = Modifier
+                            .border(scale.wp(2f), theme.subtle)
+                            .clickable { onClearPhoto() }
+                            .padding(horizontal = scale.wp(14f), vertical = scale.wp(8f)),
+                    ) {
+                        Text(
+                            text = "clear photo",
+                            color = theme.subtle,
+                            fontFamily = SelawikRegular,
+                            fontSize = scale.fontSmall,
+                        )
+                    }
+                }
+            }
             WpToggle(
                 title = "Motion slow-mo (0.25x)",
                 checked = slowMotion,

@@ -1,5 +1,11 @@
 package com.tiles.launcher
 
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.LinearGradient
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Path as AndroidPath
+import android.graphics.Shader
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -7,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -38,14 +45,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -53,6 +65,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.zIndex
 import com.tiles.design.LocalTileTheme
 import com.tiles.design.LocalWpScale
 import com.tiles.design.SelawikLight
@@ -65,6 +80,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Pure Windows Phone 8.1 Start Screen with ztOS-verified 3D motion:
@@ -82,10 +98,13 @@ fun StartScreen(
     tiles: List<TileItem>,
     slowMoFactor: Float,
     launchRevision: Int,
+    parallaxEnabled: Boolean,
+    wallpaperBitmap: Bitmap?,
     editingTileId: String?,
     onEditingTileChange: (String?) -> Unit,
     onResizeTile: (String) -> Unit,
     onMoveTileRow: (String, Int) -> Unit,
+    onDropTile: (String, Int, Int) -> Unit,
     onUnpinTile: (String) -> Unit,
     onTileLaunched: (TileItem) -> Unit,
     onOpenAllApps: () -> Unit,
@@ -206,6 +225,10 @@ fun StartScreen(
     }
 
     val scrollState = rememberScrollState()
+    var isDraggingTile by remember { mutableStateOf(false) }
+    var dragTileId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetX by remember { mutableStateOf(0f) }
+    var dragOffsetY by remember { mutableStateOf(0f) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -225,8 +248,22 @@ fun StartScreen(
         val cellDp = (gridWidthDp - gap * 5f) / 6f
         val viewportHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1600f)
         val viewportWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(480f)
+        val outerPadPx = with(LocalDensity.current) { outerPad.toPx() }
+        val topPadPx = with(LocalDensity.current) { scale.wp(8f).toPx() }
+        val stepPx = with(LocalDensity.current) { (cellDp + gap).toPx() }
         val camDist = WpMotion.cameraDistanceDp(viewportHeightPx, density)
         val totalHeightDp = cellDp * (maxRow + 1) + gap * maxRow + scale.wp(92f)
+        val parallaxImage: ImageBitmap? = remember(parallaxEnabled, wallpaperBitmap, theme.accent) {
+            if (!parallaxEnabled) {
+                null
+            } else {
+                (wallpaperBitmap ?: generateDefaultWp81Wallpaper(
+                    accent = theme.accent,
+                    width = 1080,
+                    height = 2400,
+                )).asImageBitmap()
+            }
+        }
 
         Box(
             modifier = Modifier
@@ -240,7 +277,7 @@ fun StartScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(scrollState)
+                    .verticalScroll(scrollState, enabled = !isDraggingTile)
                     .padding(horizontal = outerPad)
                     .padding(top = scale.wp(8f), bottom = scale.wp(20f)),
             ) {
@@ -322,7 +359,9 @@ fun StartScreen(
 
                     val isEditingAny = editingTileId != null
                     val isSelectedEdit = editingTileId == tile.id
+                    val isThisDragging = isDraggingTile && dragTileId == tile.id
                     val editScale = when {
+                        isThisDragging -> 1.02f
                         isSelectedEdit -> 0.94f
                         isEditingAny -> 0.84f
                         else -> 1f
@@ -332,12 +371,53 @@ fun StartScreen(
                         isEditingAny -> 0.40f
                         else -> 1f
                     }
+                    val tileLeftPx = outerPadPx + stepPx * tile.col
+                    val tileTopPx = topPadPx + stepPx * tile.row
+                    val dragMod = if (isSelectedEdit) {
+                        Modifier.pointerInput(tile.id, stepPx) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    isDraggingTile = true
+                                    dragTileId = tile.id
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                },
+                                onDragEnd = {
+                                    val newCol = (tile.col + (dragOffsetX / stepPx).roundToInt())
+                                    val newRow = (tile.row + (dragOffsetY / stepPx).roundToInt())
+                                    isDraggingTile = false
+                                    dragTileId = null
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                    onDropTile(tile.id, newCol, newRow)
+                                },
+                                onDragCancel = {
+                                    isDraggingTile = false
+                                    dragTileId = null
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragOffsetX += dragAmount.x
+                                    dragOffsetY += dragAmount.y
+                                },
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
 
                     StartTileCell(
                         tile = tile,
                         widthDp = wDp,
                         heightDp = hDp,
+                        viewportWidthPx = viewportWidthPx,
                         viewportHeightPx = viewportHeightPx,
+                        tileLeftPx = tileLeftPx,
+                        tileTopPx = tileTopPx,
+                        scrollOffsetPx = scrollState.value.toFloat(),
+                        parallaxImage = parallaxImage,
                         flipTrigger = flipTrigger,
                         slowMoFactor = slowMoFactor,
                         isSelectedEdit = isSelectedEdit,
@@ -358,9 +438,12 @@ fun StartScreen(
                         onUnpin = { onUnpinTile(tile.id) },
                         modifier = Modifier
                             .offset(x = xDp, y = yDp)
+                            .zIndex(if (isThisDragging) 20f else if (isSelectedEdit) 10f else 0f)
+                            .then(dragMod)
                             .graphicsLayer {
                                 rotationY = rotY
-                                translationX = shiftX
+                                translationX = shiftX + (if (isThisDragging) dragOffsetX else 0f)
+                                translationY = if (isThisDragging) dragOffsetY else 0f
                                 scaleX = tileScale * editScale
                                 scaleY = tileScale * editScale
                                 this.alpha = alpha * editAlpha
@@ -428,7 +511,12 @@ private fun StartTileCell(
     tile: TileItem,
     widthDp: Dp,
     heightDp: Dp,
+    viewportWidthPx: Float,
     viewportHeightPx: Float,
+    tileLeftPx: Float,
+    tileTopPx: Float,
+    scrollOffsetPx: Float,
+    parallaxImage: ImageBitmap?,
     flipTrigger: Int,
     slowMoFactor: Float,
     isSelectedEdit: Boolean,
@@ -462,7 +550,9 @@ private fun StartTileCell(
     }
 
     val angle = flipAnim.value
-    val showBack = angle > 90f
+    // Force front face while editing so live-tile back text never collides with corner controls.
+    val showBack = angle > 90f && !isSelectedEdit
+    val useParallaxFace = parallaxImage != null
 
     WpTiltContainer(
         slowMoFactor = slowMoFactor,
@@ -476,11 +566,31 @@ private fun StartTileCell(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    rotationX = if (showBack) angle - 180f else angle
+                    rotationX = if (isSelectedEdit) 0f else if (showBack) angle - 180f else angle
                     // Fixed unified FOV camera eliminates trapezoid fisheye warp on wide tiles!
                     cameraDistance = unifiedCamDist * 1.15f
                 }
-                .background(bgColor) // Sharp 0dp corners per WP 8.1 [S]
+                .clipToBounds()
+                .then(
+                    if (useParallaxFace && parallaxImage != null) {
+                        Modifier.drawBehind {
+                            // True WP 8.1 Start photo parallax (0.52x scroll depth, viewport-locked!)
+                            val drawW = viewportWidthPx.roundToInt().coerceAtLeast(1)
+                            val drawH = (viewportHeightPx * 1.38f).roundToInt().coerceAtLeast(1)
+                            val offX = (-tileLeftPx).roundToInt()
+                            val offY = (-tileTopPx + scrollOffsetPx * 0.48f).roundToInt()
+                            drawImage(
+                                image = parallaxImage,
+                                dstOffset = IntOffset(offX, offY),
+                                dstSize = IntSize(drawW, drawH),
+                            )
+                            // Subtle tint preserves WP 8.1 legibility on bright photos
+                            drawRect(color = Color.Black.copy(alpha = 0.18f))
+                        }
+                    } else {
+                        Modifier.background(bgColor) // Sharp 0dp corners per WP 8.1 [S]
+                    },
+                )
                 .then(
                     if (isSelectedEdit) Modifier.border(scale.wp(2.5f), Color.White) else Modifier,
                 ),
@@ -590,6 +700,78 @@ private fun StartTileCell(
             }
         }
     }
+}
+
+/**
+ * Original procedural WP 8.1 geometric ribbon wallpaper used when Start photo parallax
+ * is enabled without a custom user photo (zero external/copyrighted assets).
+ */
+private fun generateDefaultWp81Wallpaper(accent: Color, width: Int, height: Int): Bitmap {
+    val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(bmp)
+    val w = width.toFloat()
+    val h = height.toFloat()
+    val base = accent.toArgb()
+
+    val bgPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            0f,
+            0f,
+            w,
+            h,
+            intArrayOf(
+                android.graphics.Color.rgb(6, 22, 68),
+                base,
+                android.graphics.Color.rgb(0, 152, 204),
+                android.graphics.Color.rgb(18, 12, 58),
+            ),
+            floatArrayOf(0f, 0.38f, 0.72f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawRect(0f, 0f, w, h, bgPaint)
+
+    // Crisp translucent Lumia-style angled light ribbons
+    val p1 = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(62, 120, 210, 255)
+        style = AndroidPaint.Style.FILL
+    }
+    val ribbon1 = AndroidPath().apply {
+        moveTo(0f, h * 0.22f)
+        lineTo(w, h * 0.04f)
+        lineTo(w, h * 0.34f)
+        lineTo(0f, h * 0.56f)
+        close()
+    }
+    canvas.drawPath(ribbon1, p1)
+
+    val p2 = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(54, 255, 118, 40)
+        style = AndroidPaint.Style.FILL
+    }
+    val ribbon2 = AndroidPath().apply {
+        moveTo(0f, h * 0.62f)
+        lineTo(w, h * 0.44f)
+        lineTo(w, h * 0.68f)
+        lineTo(0f, h * 0.88f)
+        close()
+    }
+    canvas.drawPath(ribbon2, p2)
+
+    val p3 = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(46, 255, 255, 255)
+        style = AndroidPaint.Style.FILL
+    }
+    val ribbon3 = AndroidPath().apply {
+        moveTo(w * 0.28f, 0f)
+        lineTo(w * 0.78f, 0f)
+        lineTo(w * 0.42f, h)
+        lineTo(0f, h)
+        close()
+    }
+    canvas.drawPath(ribbon3, p3)
+
+    return bmp
 }
 
 @Composable
