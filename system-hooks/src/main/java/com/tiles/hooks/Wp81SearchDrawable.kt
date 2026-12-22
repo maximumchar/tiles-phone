@@ -9,7 +9,7 @@ import android.graphics.drawable.Drawable
 /**
  * Pure Android Canvas drawable for the thin WP 8.1 Search magnifying glass.
  */
-class Wp81SearchDrawable(color: Int) : Drawable() {
+class Wp81SearchDrawable(color: Int, private val sizePx: Int = 72) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
         style = Paint.Style.STROKE
@@ -38,6 +38,10 @@ class Wp81SearchDrawable(color: Int) : Drawable() {
             paint,
         )
     }
+
+    override fun getIntrinsicWidth(): Int = sizePx
+
+    override fun getIntrinsicHeight(): Int = sizePx
 
     override fun setAlpha(alpha: Int) { paint.alpha = alpha }
     override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }

@@ -11,7 +11,7 @@ import android.graphics.drawable.Drawable
  * Pure Android Canvas drawable for the WP 8.1 perspective four-pane Start button.
  * Approved by human for private-use-only builds (see docs/DECISIONS.md).
  */
-class Wp81StartDrawable(color: Int) : Drawable() {
+class Wp81StartDrawable(color: Int, private val sizePx: Int = 72) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
         style = Paint.Style.FILL
@@ -74,6 +74,10 @@ class Wp81StartDrawable(color: Int) : Drawable() {
         path.close()
         canvas.drawPath(path, paint)
     }
+
+    override fun getIntrinsicWidth(): Int = sizePx
+
+    override fun getIntrinsicHeight(): Int = sizePx
 
     override fun setAlpha(alpha: Int) {
         paint.alpha = alpha

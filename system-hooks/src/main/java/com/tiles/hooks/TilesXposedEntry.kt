@@ -3,8 +3,11 @@ package com.tiles.hooks
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.content.res.Resources
 import android.graphics.Camera
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -20,25 +23,41 @@ import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.pow
 
 /**
- * LSPosed / Xposed entry point for system-wide Windows Phone 8.1 look & motion.
+ * LSPosed / Vector Xposed entry point for system-wide Windows Phone 8.1 look & motion.
  * Every hook is guarded with try/catch so a class mismatch on Android 16/17 or OEM skins
- * logs cleanly instead of crashing SystemUI or system_server.
+ * logs cleanly instead of crashing SystemUI, Launcher/Taskbar, or system_server.
  */
 class TilesXposedEntry : IXposedHookLoadPackage {
 
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         when (lpparam.packageName) {
             "android" -> {
+                if (!frameworkHooked.compareAndSet(false, true)) return
                 XposedBridge.log("$TAG: attached to system_server (android)")
                 hookFrameworkResources()
             }
             "com.android.systemui" -> {
+                if (!systemUiHooked.compareAndSet(false, true)) return
                 XposedBridge.log("$TAG: attached to com.android.systemui")
-                hookSystemUiZeroRadiusChrome(lpparam)
+                hookZeroRadiusChrome(lpparam, "SystemUI")
+                hookWp81Colors("SystemUI", remapDarkSurfaces = true)
                 hookSystemUiWp81NavBar(lpparam)
+            }
+            "com.google.android.apps.nexuslauncher" -> {
+                if (!taskbarHooked.compareAndSet(false, true)) return
+                XposedBridge.log("$TAG: attached to com.google.android.apps.nexuslauncher (Taskbar NavBar)")
+                hookNexusTaskbarWp81NavBar(lpparam)
+            }
+            "com.android.settings" -> {
+                if (!settingsHooked.compareAndSet(false, true)) return
+                XposedBridge.log("$TAG: attached to com.android.settings")
+                hookZeroRadiusChrome(lpparam, "Settings")
+                hookWp81Colors("Settings", remapDarkSurfaces = true)
+                hookGlobalTurnstileTransitions(lpparam)
             }
             else -> {
                 // Global Turnstile activity transitions across all regular user apps.
@@ -56,10 +75,10 @@ class TilesXposedEntry : IXposedHookLoadPackage {
     }
 
     /**
-     * Flattens rounded GradientDrawable corners to 0dp inside SystemUI (QS tiles, notifications,
-     * volume dialog, pills) and paints pure AMOLED black chrome.
+     * Flattens rounded GradientDrawable and MaterialShapeDrawable corners to 0dp
+     * inside SystemUI (QS tiles, notifications, volume dialog, pills) and Settings cards.
      */
-    private fun hookSystemUiZeroRadiusChrome(lpparam: XC_LoadPackage.LoadPackageParam) {
+    private fun hookZeroRadiusChrome(lpparam: XC_LoadPackage.LoadPackageParam, label: String) {
         runCatching {
             XposedHelpers.findAndHookMethod(
                 GradientDrawable::class.java,
@@ -82,19 +101,456 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                     }
                 },
             )
-            XposedBridge.log("$TAG: zero-radius GradientDrawable hook active in SystemUI")
+            XposedBridge.log("$TAG: zero-radius GradientDrawable hook active in $label")
         }.onFailure {
-            XposedBridge.log("$TAG: SystemUI zero-radius hook skipped: ${it.message}")
+            XposedBridge.log("$TAG: $label zero-radius GradientDrawable hook skipped: ${it.message}")
+        }
+
+        // Also flatten Material Components rounded cards (used by Android 16 Settings & dialogs).
+        runCatching {
+            val msdClass = XposedHelpers.findClassIfExists(
+                "com.google.android.material.shape.MaterialShapeDrawable",
+                lpparam.classLoader,
+            )
+            if (msdClass != null) {
+                XposedBridge.hookAllMethods(
+                    msdClass,
+                    "setCornerSize",
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            if (param.args.isNotEmpty() && param.args[0] is Float) {
+                                param.args[0] = 0f
+                            }
+                        }
+                    },
+                )
+            }
+            val samBuilder = XposedHelpers.findClassIfExists(
+                "com.google.android.material.shape.ShapeAppearanceModel\$Builder",
+                lpparam.classLoader,
+            )
+            if (samBuilder != null) {
+                for (method in listOf(
+                    "setAllCornerSizes",
+                    "setTopLeftCornerSize",
+                    "setTopRightCornerSize",
+                    "setBottomLeftCornerSize",
+                    "setBottomRightCornerSize",
+                )) {
+                    XposedBridge.hookAllMethods(
+                        samBuilder,
+                        method,
+                        object : XC_MethodHook() {
+                            override fun beforeHookedMethod(param: MethodHookParam) {
+                                if (param.args.isNotEmpty() && param.args[0] is Float) {
+                                    param.args[0] = 0f
+                                }
+                            }
+                        },
+                    )
+                }
+                XposedBridge.log("$TAG: zero-radius Material ShapeAppearance hook active in $label")
+            }
+        }.onFailure {
+            XposedBridge.log("$TAG: $label Material shape hook skipped: ${it.message}")
         }
     }
 
     /**
-     * Replaces Android's native 3-button NavigationBar icons AND functions with WP 8.1:
-     * - back (<-): tap = Back, long-press = Recents / App Switcher (exact WP 8.1!)
-     * - home (Start emblem): tap = Home / Start
-     * - recent_apps (Search glass): tap = Search (launches Tiles search / web search fallback),
-     *   long-press = Recents backup
-     * Verified Android 16 SystemUIGoogle.apk IDs: id/back, id/home, id/recent_apps.
+     * Overrides Android 16 runtime Monet pastel colors (com.android.systemui:dynamic)
+     * with solid WP 8.1 Cobalt (#0050EF), crisp white icons/text (#FFFFFF),
+     * and optional pure AMOLED dark surfaces (#000000 / #141414).
+     */
+    private fun hookWp81Colors(label: String, remapDarkSurfaces: Boolean) {
+        val colorIdMap = buildAndroidColorIdMap(remapDarkSurfaces)
+
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                Resources::class.java,
+                "getColor",
+                Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val id = param.args[0] as Int
+                        colorIdMap[id]?.let { param.result = it }
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                Resources::class.java,
+                "getColor",
+                Int::class.javaPrimitiveType,
+                Resources.Theme::class.java,
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val id = param.args[0] as Int
+                        val mapped = colorIdMap[id] ?: return
+                        param.result = mapped
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                Resources::class.java,
+                "getColorStateList",
+                Int::class.javaPrimitiveType,
+                Resources.Theme::class.java,
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val id = param.args[0] as Int
+                        val mapped = colorIdMap[id] ?: return
+                        param.result = ColorStateList.valueOf(mapped)
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                android.content.res.TypedArray::class.java,
+                "getColor",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val orig = param.result as? Int ?: return
+                        remapColorInt(orig, remapDarkSurfaces)?.let { param.result = it }
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                android.content.res.TypedArray::class.java,
+                "getColorStateList",
+                Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val csl = param.result as? ColorStateList ?: return
+                        val mapped = remapColorInt(csl.defaultColor, remapDarkSurfaces) ?: return
+                        param.result = ColorStateList.valueOf(mapped)
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                android.widget.TextView::class.java,
+                "setTextColor",
+                Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val orig = param.args[0] as Int
+                        remapTextOrIconColor(orig)?.let { param.args[0] = it }
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                android.widget.TextView::class.java,
+                "setTextColor",
+                ColorStateList::class.java,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val csl = param.args[0] as? ColorStateList ?: return
+                        val mapped = remapTextOrIconColor(csl.defaultColor) ?: return
+                        param.args[0] = ColorStateList.valueOf(mapped)
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                ImageView::class.java,
+                "setImageTintList",
+                ColorStateList::class.java,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val csl = param.args[0] as? ColorStateList ?: return
+                        val mapped = remapTextOrIconColor(csl.defaultColor) ?: return
+                        param.args[0] = ColorStateList.valueOf(mapped)
+                    }
+                },
+            )
+            XposedBridge.log("$TAG: WP 8.1 Cobalt color hook active in $label (${colorIdMap.size} tokens)")
+        }.onFailure {
+            XposedBridge.log("$TAG: $label Resources color hook skipped: ${it.message}")
+        }
+
+        // Catch drawables, tints, and window/panel backgrounds receiving resolved Monet hex ints.
+        runCatching {
+            XposedHelpers.findAndHookMethod(
+                GradientDrawable::class.java,
+                "setColor",
+                Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val orig = param.args[0] as Int
+                        remapColorInt(orig, remapDarkSurfaces)?.let { param.args[0] = it }
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                GradientDrawable::class.java,
+                "setColor",
+                ColorStateList::class.java,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val csl = param.args[0] as? ColorStateList ?: return
+                        val defaultMapped = remapColorInt(csl.defaultColor, remapDarkSurfaces) ?: return
+                        param.args[0] = ColorStateList.valueOf(defaultMapped)
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                ColorDrawable::class.java,
+                "setColor",
+                Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val orig = param.args[0] as Int
+                        remapColorInt(orig, remapDarkSurfaces)?.let { param.args[0] = it }
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                android.graphics.drawable.Drawable::class.java,
+                "setTint",
+                Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val orig = param.args[0] as Int
+                        remapColorInt(orig, remapDarkSurfaces)?.let { param.args[0] = it }
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                android.graphics.drawable.Drawable::class.java,
+                "setTintList",
+                ColorStateList::class.java,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val csl = param.args[0] as? ColorStateList ?: return
+                        val defaultMapped = remapColorInt(csl.defaultColor, remapDarkSurfaces) ?: return
+                        param.args[0] = ColorStateList.valueOf(defaultMapped)
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                View::class.java,
+                "setBackgroundColor",
+                Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val orig = param.args[0] as Int
+                        remapColorInt(orig, remapDarkSurfaces)?.let { param.args[0] = it }
+                    }
+                },
+            )
+        }.onFailure {
+            XposedBridge.log("$TAG: $label drawable/tint hook skipped: ${it.message}")
+        }
+    }
+
+    private fun buildAndroidColorIdMap(remapDarkSurfaces: Boolean): Map<Int, Int> {
+        val sys = Resources.getSystem()
+        val entries = mutableListOf(
+            // Verified directly from Android 16 com.android.systemui:dynamic overlay dump
+            "system_shade_active_dark" to WP81_COBALT,
+            "system_shade_active_light" to WP81_COBALT,
+            "system_on_shade_active_dark" to Color.WHITE,
+            "system_on_shade_active_light" to Color.WHITE,
+            "system_on_shade_active_variant_dark" to Color.WHITE,
+            "system_on_shade_active_variant_light" to Color.WHITE,
+            "system_shade_disabled_dark" to Color.parseColor("#0A0A0A"),
+            "system_shade_inactive_dark" to Color.parseColor("#141414"),
+            "system_primary_fixed" to WP81_COBALT,
+            "system_primary_fixed_dim" to WP81_COBALT_DIM,
+            "system_on_primary_fixed" to Color.WHITE,
+            "system_on_primary_fixed_variant" to Color.WHITE,
+            "system_primary_dark" to WP81_COBALT,
+            "system_on_primary_dark" to Color.WHITE,
+            "system_primary_container_dark" to WP81_COBALT,
+            "system_on_primary_container_dark" to Color.WHITE,
+        )
+        if (remapDarkSurfaces) {
+            entries.addAll(
+                listOf(
+                    "system_background_dark" to Color.BLACK,
+                    "system_surface_dark" to Color.BLACK,
+                    "system_surface_container_lowest_dark" to Color.BLACK,
+                    "system_surface_container_low_dark" to Color.parseColor("#0D0D0D"),
+                    "system_surface_container_dark" to Color.parseColor("#121212"),
+                    "system_surface_container_high_dark" to Color.parseColor("#1A1A1A"),
+                    "system_surface_container_highest_dark" to Color.parseColor("#222222"),
+                    "system_neutral1_900" to Color.BLACK,
+                    "system_neutral1_800" to Color.parseColor("#141414"),
+                ),
+            )
+        }
+        val map = HashMap<Int, Int>(entries.size)
+        for ((name, color) in entries) {
+            val id = sys.getIdentifier(name, "color", "android")
+            if (id != 0) map[id] = color
+        }
+        return map
+    }
+
+    private fun remapTextOrIconColor(color: Int): Int? {
+        return when (color) {
+            0xFF001550.toInt(), 0xFF002780.toInt(), 0xFF003AB3.toInt() -> Color.WHITE
+            else -> null
+        }
+    }
+
+    private fun remapColorInt(color: Int, remapDarkSurfaces: Boolean): Int? {
+        return when (color) {
+            0xFFDCE1FF.toInt(), 0xFFB6C4FF.toInt(), 0xFFA6B4F7.toInt() -> WP81_COBALT
+            0xFF001550.toInt(), 0xFF002780.toInt(), 0xFF003AB3.toInt() -> Color.WHITE
+            else -> if (remapDarkSurfaces) {
+                when (color) {
+                    0xFF1D1F29.toInt(), 0xFF191B25.toInt(), 0xFF11131C.toInt(), 0xFF0C0E17.toInt() -> Color.BLACK
+                    0xFF373943.toInt(), 0xFF2E303A.toInt() -> 0xFF141414.toInt()
+                    else -> null
+                }
+            } else {
+                null
+            }
+        }
+    }
+
+    /**
+     * Replaces Android 16 Pixel/google_apis Taskbar 3-button NavigationBar icons AND functions
+     * inside com.google.android.apps.nexuslauncher with WP 8.1:
+     * - BUTTON_BACK (1): <- arrow, tap = Back, long-press = Overview / Recents (WP 8.1!)
+     * - BUTTON_HOME (2): WP 8.1 perspective 4-pane Start mark, tap = Home / Start
+     * - BUTTON_RECENTS (4): Search glass, tap = Search (Tiles AllApps), long-press = Recents backup
+     * Verified directly against NexusLauncherRelease.apk DEX bytecode.
+     */
+    private fun hookNexusTaskbarWp81NavBar(lpparam: XC_LoadPackage.LoadPackageParam) {
+        val navBtnCtrlCls = XposedHelpers.findClassIfExists(
+            "com.android.launcher3.taskbar.NavbarButtonsViewController",
+            lpparam.classLoader,
+        )
+        if (navBtnCtrlCls != null) {
+            runCatching {
+                XposedBridge.hookAllMethods(
+                    navBtnCtrlCls,
+                    "init",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val controller = param.thisObject
+                            applyWp81ToTaskbarController(controller)
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                applyWp81ToTaskbarController(controller)
+                            }, 250L)
+                            XposedBridge.log("$TAG: hooked NexusLauncher Taskbar NavbarButtonsViewController.init")
+                        }
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    navBtnCtrlCls,
+                    "updateNavButtonColor",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            applyWp81ToTaskbarController(param.thisObject)
+                        }
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    navBtnCtrlCls,
+                    "updateButtonsBackground",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            applyWp81ToTaskbarController(param.thisObject)
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG: NexusLauncher WP 8.1 Taskbar icon hooks registered")
+            }.onFailure {
+                XposedBridge.log("$TAG: NavbarButtonsViewController hook failed: ${it.message}")
+            }
+        } else {
+            XposedBridge.log("$TAG: NavbarButtonsViewController not found in NexusLauncher")
+        }
+
+        val actionCtrlCls = XposedHelpers.findClassIfExists(
+            "com.android.launcher3.taskbar.TaskbarNavButtonController",
+            lpparam.classLoader,
+        )
+        if (actionCtrlCls != null) {
+            runCatching {
+                XposedHelpers.findAndHookMethod(
+                    actionCtrlCls,
+                    "onButtonClick",
+                    Int::class.javaPrimitiveType,
+                    View::class.java,
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            val btnType = param.args[0] as Int
+                            val view = param.args[1] as? View ?: return
+                            if (btnType == BUTTON_RECENTS) {
+                                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                launchWp81Search(view.context)
+                                param.result = null
+                            }
+                        }
+                    },
+                )
+                XposedHelpers.findAndHookMethod(
+                    actionCtrlCls,
+                    "onButtonLongClick",
+                    Int::class.javaPrimitiveType,
+                    View::class.java,
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            val btnType = param.args[0] as Int
+                            val view = param.args[1] as? View ?: return
+                            if (btnType == BUTTON_BACK || btnType == BUTTON_RECENTS) {
+                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                runCatching {
+                                    XposedHelpers.callMethod(param.thisObject, "navigateToOverview")
+                                }.onFailure {
+                                    triggerRecents(view.context)
+                                }
+                                param.result = true
+                            }
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG: NexusLauncher WP 8.1 NavBar action hooks registered (Back long=Recents, Right=Search)")
+            }.onFailure {
+                XposedBridge.log("$TAG: TaskbarNavButtonController hook failed: ${it.message}")
+            }
+        } else {
+            XposedBridge.log("$TAG: TaskbarNavButtonController not found in NexusLauncher")
+        }
+    }
+
+    private fun applyWp81ToTaskbarController(controller: Any) {
+        runCatching {
+            val navButtonsView = XposedHelpers.getObjectField(controller, "mNavButtonsView") as? View
+            val density = navButtonsView?.resources?.displayMetrics?.density ?: 2.625f
+            val iconPx = (26f * density).toInt().coerceAtLeast(56)
+
+            // Paint the full NavBar strip pure WP 8.1 AMOLED black.
+            navButtonsView?.background = ColorDrawable(Color.BLACK)
+            (navButtonsView?.parent as? View)?.background = ColorDrawable(Color.BLACK)
+
+            val backBtn = XposedHelpers.getObjectField(controller, "mBackButton") as? ImageView
+            val homeBtn = XposedHelpers.getObjectField(controller, "mHomeButton") as? ImageView
+            val recentsBtn = XposedHelpers.getObjectField(controller, "mRecentsButton") as? ImageView
+
+            styleWp81NavButton(backBtn, Wp81BackDrawable(Color.WHITE, iconPx), longClickable = true)
+            styleWp81NavButton(homeBtn, Wp81StartDrawable(Color.WHITE, iconPx), longClickable = true)
+            styleWp81NavButton(recentsBtn, Wp81SearchDrawable(Color.WHITE, iconPx), longClickable = true)
+        }.onFailure {
+            XposedBridge.log("$TAG: applyWp81ToTaskbarController error: ${it.message}")
+        }
+    }
+
+    private fun styleWp81NavButton(btn: ImageView?, drawable: android.graphics.drawable.Drawable, longClickable: Boolean) {
+        btn ?: return
+        btn.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        btn.imageTintList = null
+        btn.clearColorFilter()
+        btn.setImageDrawable(drawable)
+        btn.background = null
+        btn.isLongClickable = longClickable
+    }
+
+    /**
+     * Fallback hook for OEMs (including Nothing OS on CMF Phone 1) where the 3-button NavBar
+     * lives directly inside SystemUI's NavigationBarView rather than Launcher3 Taskbar.
      */
     private fun hookSystemUiWp81NavBar(lpparam: XC_LoadPackage.LoadPackageParam) {
         val candidates = listOf(
@@ -111,7 +567,6 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                         override fun afterHookedMethod(param: MethodHookParam) {
                             val navView = param.thisObject as? ViewGroup ?: return
                             navView.setBackgroundColor(Color.BLACK)
-                            // Re-apply after SystemUI finishes binding button drawables.
                             Handler(Looper.getMainLooper()).postDelayed({
                                 applyWp81NavBar(navView)
                             }, 350L)
@@ -119,7 +574,6 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                         }
                     },
                 )
-                // Re-apply whenever SystemUI refreshes nav button icons (theme/rotation/dark mode)
                 runCatching {
                     XposedHelpers.findAndHookMethod(
                         clazz,
@@ -137,37 +591,31 @@ class TilesXposedEntry : IXposedHookLoadPackage {
             }
             return
         }
-        XposedBridge.log("$TAG: no matching NavigationBarView class found in SystemUI")
+        XposedBridge.log("$TAG: no NavigationBarView in SystemUI (expected when Taskbar owns NavBar)")
     }
 
     private fun applyWp81NavBar(navView: ViewGroup) {
         runCatching {
             val res = navView.resources
             val pkg = "com.android.systemui"
+            val iconPx = (26f * res.displayMetrics.density).toInt().coerceAtLeast(56)
             navView.setBackgroundColor(Color.BLACK)
 
-            val backBtn = findId(navView, res, "back", pkg)
-            val homeBtn = findId(navView, res, "home", pkg)
-            val recentsBtn = findId(navView, res, "recent_apps", pkg)
+            val backBtn = findId(navView, res, "back", pkg) as? ImageView
+            val homeBtn = findId(navView, res, "home", pkg) as? ImageView
+            val recentsBtn = findId(navView, res, "recent_apps", pkg) as? ImageView
 
-            if (backBtn is ImageView) {
-                backBtn.setImageDrawable(Wp81BackDrawable(Color.WHITE))
-                backBtn.background = null
+            if (backBtn != null) {
+                styleWp81NavButton(backBtn, Wp81BackDrawable(Color.WHITE, iconPx), longClickable = true)
                 backBtn.setOnLongClickListener { view ->
                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     triggerRecents(view.context)
                     true
                 }
             }
-
-            if (homeBtn is ImageView) {
-                homeBtn.setImageDrawable(Wp81StartDrawable(Color.WHITE))
-                homeBtn.background = null
-            }
-
-            if (recentsBtn is ImageView) {
-                recentsBtn.setImageDrawable(Wp81SearchDrawable(Color.WHITE))
-                recentsBtn.background = null
+            styleWp81NavButton(homeBtn, Wp81StartDrawable(Color.WHITE, iconPx), longClickable = true)
+            if (recentsBtn != null) {
+                styleWp81NavButton(recentsBtn, Wp81SearchDrawable(Color.WHITE, iconPx), longClickable = true)
                 recentsBtn.setOnClickListener { view ->
                     view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     launchWp81Search(view.context)
@@ -183,7 +631,7 @@ class TilesXposedEntry : IXposedHookLoadPackage {
         }
     }
 
-    private fun findId(root: ViewGroup, res: android.content.res.Resources, name: String, pkg: String): View? {
+    private fun findId(root: ViewGroup, res: Resources, name: String, pkg: String): View? {
         val id = res.getIdentifier(name, "id", pkg)
         return if (id != 0) root.findViewById(id) else null
     }
@@ -213,11 +661,11 @@ class TilesXposedEntry : IXposedHookLoadPackage {
         }
         val candidates = listOf(
             tilesSearch,
-            Intent(Intent.ACTION_WEB_SEARCH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             pm.getLaunchIntentForPackage("com.tiles.app")?.apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra("open_search", true)
             },
+            Intent(Intent.ACTION_WEB_SEARCH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         for (intent in candidates) {
             if (intent != null && intent.resolveActivity(pm) != null) {
@@ -231,8 +679,8 @@ class TilesXposedEntry : IXposedHookLoadPackage {
     }
 
     /**
-     * Injects WP 8.1 left-edge 3D Turnstile swing on Activity resume/finish across apps
-     * using exact ztOS constants (TURN_IN_DEG=80, APP_IN_MS=320, Log(10) settle).
+     * Injects WP 8.1 left-edge 3D Turnstile swing on Activity resume across apps
+     * using exact ztOS constants (TURN_IN_DEG=68-80, APP_IN_MS=300, Log(10) settle).
      */
     private fun hookGlobalTurnstileTransitions(lpparam: XC_LoadPackage.LoadPackageParam) {
         runCatching {
@@ -242,7 +690,7 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val activity = param.thisObject as? Activity ?: return
-                        if (activity.packageName == "com.tiles.app") return // Start handles its own choreography
+                        if (activity.packageName == "com.tiles.app") return
                         val decor = activity.window?.decorView ?: return
                         decor.startAnimation(
                             Turnstile3dAnimation(
@@ -303,5 +751,14 @@ class TilesXposedEntry : IXposedHookLoadPackage {
 
     private companion object {
         const val TAG = "TilesHooks"
+        const val BUTTON_BACK = 1
+        const val BUTTON_HOME = 2
+        const val BUTTON_RECENTS = 4
+        val WP81_COBALT = Color.parseColor("#0050EF")
+        val WP81_COBALT_DIM = Color.parseColor("#003CC2")
+        val frameworkHooked = AtomicBoolean(false)
+        val systemUiHooked = AtomicBoolean(false)
+        val taskbarHooked = AtomicBoolean(false)
+        val settingsHooked = AtomicBoolean(false)
     }
 }

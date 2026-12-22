@@ -801,3 +801,54 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
      - Global 3D Turnstile swing opening stock Android apps!
   3. Build **Start tile edit mode** (long-press, resize S/M/W, unpin, drag-reorder), persistence, and photo parallax inside `:launcher`.
   4. *(End of Session 11)*
+
+### Session 12 — 2026-12-22 (Magisk v31.0 + Vector v2.2 LIVE + Native WP 8.1 NavBar, Cobalt `#0050EF` QS/Volume & AMOLED Sharp Settings!)
+- **What was done:**
+  - **Rooted `Tiles_API_36_Root` cleanly with `avdroot` + `Magisk v31.0` (`31.0:MAGISK:R`, `zygisk=1`, `uid 2000` granted `su`).** Note: prior `adb remount` overlayfs `system.img.qcow2`/`vendor.img.qcow2` blocked Magisk 2nd stage; moved those two overlays to `.remount_bak` and booted cleanly **without** `-writable-system`.
+  - **Installed & activated 3 systemless Magisk modules** under `/data/adb/modules/`:
+    1. `zygisk_vector` (`JingMatrix/Vector v2.2`, `vectord` running, CLI `/data/adb/lspd/cli` = `vector-cli`)
+    2. `tiles_selawik_font` (systemless Selawik font)
+    3. `tiles_wp81_rro` (`com.tiles.overlay.framework` + `com.tiles.overlay.systemui` enabled via `cmd overlay enable --user 0`)
+  - **Discovered why `NavigationBarView` didn't match in SystemUI on Android 16 Pixel/`google_apis`:** the live 3-button Navigation Bar window is `Window{e4fcd3 u0 Taskbar}`, owned by **`com.google.android.apps.nexuslauncher`**, NOT `com.android.systemui`!
+  - **Pulled `NexusLauncherRelease.apk` and verified exact classes, fields, and click constants via `aapt2` + `dexdump -d`:**
+    - `com.android.launcher3.taskbar.NavbarButtonsViewController` (`mBackButton`, `mHomeButton`, `mRecentsButton`, `mNavButtonsView`, `init`, `updateNavButtonColor`, `updateButtonsBackground`).
+    - `com.android.launcher3.taskbar.TaskbarNavButtonController` (`onButtonClick(int, View)`, `onButtonLongClick(int, View)`, `navigateToOverview()`), bytecode-verified constants: **`BUTTON_BACK = 1`**, **`BUTTON_HOME = 2`**, **`BUTTON_RECENTS = 4`**.
+  - **Upgraded `:system-hooks` (`TilesXposedEntry.kt`, `arrays.xml`, `Wp81{Back,Start,Search}Drawable.kt`):**
+    - Added `getIntrinsicWidth()`/`getIntrinsicHeight()` (`sizePx`) to all 3 WP 8.1 drawables so they never collapse or stretch.
+    - Added `AtomicBoolean` guards to prevent double-hooking when `handleLoadPackage` fires twice in the same process.
+    - Added **NexusLauncher Taskbar NavBar hook** (while keeping the `SystemUI` `NavigationBarView` hook intact for non-Taskbar OEMs like Nothing OS on CMF Phone 1!).
+    - Added **`com.google.android.apps.nexuslauncher`** and **`com.android.settings`** to Vector scope (`vector-cli scope add`).
+    - Overrode Android 16 runtime Monet (`com.android.systemui:dynamic`) tokens (`system_shade_active_dark/light`, `system_on_shade_active_dark/light/variant_*`, `system_primary_fixed*`, `system_on_primary_fixed*`, `system_primary_dark`, `system_on_primary_dark`, `system_neutral1_800/900`) via `Resources.getColor` (1- and 2-arg), `Resources.getColorStateList`, `TypedArray.getColor`/`getColorStateList`, `GradientDrawable`/`ColorDrawable`, `Drawable.setTint`/`setTintList`, `View.setBackgroundColor`, `TextView.setTextColor`, and `ImageView.setImageTintList`.
+    - Added `MaterialShapeDrawable` / `ShapeAppearanceModel$Builder` zero-radius hooks for Android 16 Material 3 cards in both `SystemUI` and `Settings`.
+  - **Fixed `MainActivity.kt` (`onNewIntent`):** added `pendingRoute` + `onNewIntent(Intent)` handling `ACTION_SEARCH` / `open_search` → `ShellRoute.AllApps` and `CATEGORY_HOME` → `ShellRoute.Start`, so tapping native `🔍` works even when `Tiles` is already open on `Start`.
+  - **Verified all changes LIVE on `Tiles_API_36_Root` (`emulator-5554`):**
+    - **`wp81-nav-home.png`:** Tap `⊞` (Start) → `com.tiles.app/.MainActivity` (`Start`).
+    - **`wp81-nav-recents.png`:** Long-press `←` (Back) → `com.google.android.apps.nexuslauncher/com.android.quickstep.RecentsActivity` (real Android App Switcher!).
+    - **`wp81-v3-search.png`:** Tap `🔍` (Search) → `com.tiles.app/.MainActivity` (`AllApps` immediately, even from `Start`!).
+    - **`wp81-v4-qs.png`:** Active QS tiles (`Internet`, `Bluetooth`) = **razor-sharp `0dp` electric Cobalt `#0050EF` with crisp `#FFFFFF` white icons, labels, and chevrons**; inactive tiles, notifications, `Manage`, and `Clear all` = **sharp `0dp` Selawik**; pure `#000000` WP 8.1 NavBar.
+    - **`wp81-v4-volume.png`:** Volume dialog speaker button, slider fill, and `...` = **razor-sharp `0dp` Cobalt `#0050EF`**; stock Android 16 `Settings` = **pure AMOLED `#000000` background + sharp `0dp` `#121212` cards + sharp `0dp` search bar + Selawik + WP 8.1 NavBar**.
+- **What worked:**
+  - `avdroot` + `Magisk v31.0` + `Vector v2.2` + `tiles_wp81_rro` + `tiles_selawik_font` runs rock-solid on Android 16 emulator with zero crashes or bootloops.
+  - Both visual AND functional native WP 8.1 NavBar (`←` / `⊞` / `🔍`) work system-wide across `Tiles`, `Settings`, `QS`, and `Recents`.
+  - `Resources.getColor*` + `TextView`/`ImageView` + `MaterialShapeDrawable` hooks completely eliminated pastel Monet (`#DCE1FF`) and blue-grey Settings cards (`#1D1F29`/`#373943`).
+- **What failed / gotchas:**
+  - `rootAVD` failed on API 36 (Magisk v25.2 hung init; v31.1 missing Busybox/stub); `avdroot` + `Magisk v28.1` did not start `magiskd`; mixing `adb remount` overlayfs with Magisk broke 2nd stage. Use **`avdroot` + `Magisk v31.0` without `-writable-system`**.
+  - On Pixel/`google_apis` Android 16, `Taskbar` (`com.google.android.apps.nexuslauncher`) owns the 3-button NavBar instead of `com.android.systemui` (`NavigationBarView`). Keep both hooks active so Nothing OS (CMF Phone 1) works too.
+  - `com.android.systemui:{neutral,accent,dynamic}` fabricated Monet overlays load at higher runtime priority than static `/product/overlay/` RROs — runtime hooks in `:system-hooks` cleanly override them.
+  - Minor remaining visual polish spotted in `wp81-v4-qs.png` / `wp81-v4-volume.png`: (1) volume speaker & music glyph icons on Cobalt fill are still dark (`#001550`/black — check icon tinting on `VolumeDialog`), (2) notification shade backdrop (`#11131C`) & circular app badge icons (`#A6B4F7`) can be flattened/Cobalt-tinted next, (3) `Settings` Activity mid-flight 3D Turnstile swing not screenshot-verified yet, (4) `wp81-v2-settings.png` captured a blank loading frame right after `am start` (1.5s wait too short while cold-starting).
+- **What NOT to do:**
+  - **Do NOT** re-enable `adb remount` overlayfs alongside Magisk on `Tiles_API_36_Root` (keep `*.img.qcow2.remount_bak` backups untouched).
+  - **Do NOT** use `rootAVD` v25.2 or `Magisk v31.1` with `avdroot` on API 36.
+  - **Do NOT** remove the `SystemUI` `NavigationBarView` hook — Nothing OS may use it instead of Launcher3 `Taskbar`.
+  - **Do NOT** unlock, root, or flash the real CMF Phone 1 (`00120647Y003635`) until ALL emulator checks pass, stock Nothing OS 4.1 restore package + off-device backup are verified, AND human explicitly approves!
+- **Current state:**
+  - Running emulator: `Tiles_API_36_Root` (`emulator-5554`), Magisk `31.0:MAGISK:R`, `zygisk=1`, `Vector v2.2`, 3 Magisk modules active (`zygisk_vector`, `tiles_selawik_font`, `tiles_wp81_rro`), `com.tiles.hooks` active on `android`, `com.android.systemui`, `com.android.settings`, `com.google.android.apps.nexuslauncher`.
+  - Real phone: `00120647Y003635` disconnected, bootloader **LOCKED** and untouched.
+  - Latest scratch screenshots: `wp81-v4-{qs,volume}.png`, `wp81-v3-search.png`, `wp81-nav-{home,recents,search}.png`.
+- **Exact next steps:**
+  1. Polish the last 2 tiny SystemUI tints: volume speaker/music icon to `#FFFFFF` on Cobalt, notification shade scrim `#11131C` → `#000000`, and notification circle badges to crisp `#0050EF` / square `0dp` (optional).
+  2. Capture & verify mid-flight global 3D Turnstile swing opening stock Android 16 `Settings` / `Contacts` / `Chrome`.
+  3. Upgrade `:launcher` (Phase 2): **Start tile edit mode** (long-press shrink, unpin, resize S/M/W, drag-to-reorder), **persistent tile layout + accent color**, **photo wallpaper with parallax**, and **All Apps letter jump grid**.
+  4. When human provides top 5–10 daily apps, fork **Sideport (MIT)** (`HarlenPostill/Sidekit`) logic for Phase 5 recipes.
+  5. When human reconnects CMF Phone 1 (`00120647Y003635`), do Layer A 120 Hz on-device feel test (NO unlock/root/flash!).
+  6. *(End of Session 12)*

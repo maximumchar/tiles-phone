@@ -78,6 +78,21 @@ sealed interface ShellRoute {
 }
 
 class MainActivity : ComponentActivity() {
+    private val pendingRoute = mutableStateOf<ShellRoute?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        when {
+            intent.action == Intent.ACTION_SEARCH || intent.getBooleanExtra("open_search", false) -> {
+                pendingRoute.value = ShellRoute.AllApps
+            }
+            intent.hasCategory(Intent.CATEGORY_HOME) -> {
+                pendingRoute.value = ShellRoute.Start
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -97,6 +112,13 @@ class MainActivity : ComponentActivity() {
             var showGridOverlay by remember { mutableStateOf(false) }
             var slowMotion by remember { mutableStateOf(false) }
             var route by remember { mutableStateOf<ShellRoute>(initialRoute) }
+            val incomingRoute = pendingRoute.value
+            LaunchedEffect(incomingRoute) {
+                if (incomingRoute != null) {
+                    route = incomingRoute
+                    pendingRoute.value = null
+                }
+            }
             var launchRevision by remember { mutableIntStateOf(0) }
             var isReturningToStart by remember { mutableStateOf(false) }
             val pageExitProgress = remember { Animatable(0f) } // 0 = visible, 1 = swung away
