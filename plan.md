@@ -1004,3 +1004,31 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   4. When human reconnects CMF Phone 1 (`00120647Y003635`), run Layer A 120 Hz on-device feel test (NO unlock/root/flash!).
   5. When human shares top 5–10 daily apps, fork **Sideport (MIT)** (`HarlenPostill/Sidekit`) for Phase 5 WP 8.1 app re-rendering.
   6. *(End of Session 16)*
+
+### Session 17 — 2026-12-22 (Safe Layer A 120 Hz on-device check on REAL CMF Phone 1!)
+- **What was done:**
+  - Confirmed real CMF Phone 1 (`00120647Y003635` / `TetrisIND` / `A015`) reconnected over USB.
+  - Verified safety state before touching anything: **`ro.boot.flash.locked=1`**, **`ro.boot.verifiedbootstate=green`**, active display **`1080×2400 @ 120.00001 Hz`**, `navigation_mode=2` (gesture nav).
+  - Installed **normal `com.tiles.app` APK** (`app/build/outputs/apk/debug/app-debug.apk`, **Layer A only — ZERO unlock, ZERO root, ZERO flash, ZERO default-launcher change!**) and launched `com.tiles.app/.MainActivity`.
+  - Captured live screenshot **`cmf1-120hz-start.png`** and real `dumpsys gfxinfo com.tiles.app` frame timings.
+- **What worked (measured real-hardware 120 Hz numbers!):**
+  - **6,057 frames rendered — only `25` janky (`0.41%`)!**
+  - **Median CPU frame time: `6 ms`** (comfortably inside the `8.33 ms` 120 Hz budget!).
+  - **GPU frame time: `3 ms` p50 / `4 ms` p90 / `5 ms` p95 / `7 ms` p99!**
+  - Real 6.67" `1080×2400` AMOLED fit looks **razor-sharp and edge-to-edge** (`cmf1-120hz-start.png`) — zero clipping against the top camera cutout, crisp live-tile layout, clean Selawik typography!
+- **What failed / real-device observations:**
+  - Cold **debug** APK launch time was `4969 ms` (normal for uncompiled debug Compose APK; release build + baseline profile will cut this drastically).
+  - `90th` / `95th` CPU percentiles (`15 ms` / `24 ms`) spike slightly during live-tile flips/scrolls on debug build — check again with a **release build** before tuning `WpMotion`!
+  - With `navigation_mode=2` (gesture nav), Android's thin white gesture pill sits right underneath our in-app WP 8.1 `← | ⊞ | 🔍` nav bar. (On Layer B rooted setup, 3-button nav hides our in-app bar and replaces the native bar directly.)
+  - Reminder: **Niagara** remains untouched as the phone's default launcher during Layer A testing!
+- **What NOT to do:**
+  - **Do NOT** unlock bootloader, root, or flash the real CMF Phone 1 (`00120647Y003635`) until ALL emulator checks pass, stock Nothing OS 4.1 restore package + off-device backup are verified, AND human explicitly approves.
+- **Current state:**
+  - Real CMF Phone 1 (`00120647Y003635`): **bootloader LOCKED (`1`/`green`)**, `com.tiles.app` debug preview installed for hands-on 120 Hz feel testing (can swipe tiles, tap `settings` → toggle `Start photo parallax` / `choose photo` / pick accent color, long-press any tile to edit/drag/resize, tap `→` for All Apps + A–Z jump grid!).
+  - Emulator `Tiles_API_36_Root` (`emulator-5554`): full system-wide WP 8.1 stack live (Magisk `31.0`, Vector `v2.2`, native WP 8.1 NavBar, pure AMOLED Metro 4-across Action Center + hairline notification shade, Cobalt volume, AMOLED Settings).
+- **Exact next steps:**
+  1. Collect human's hands-on **120 Hz feel feedback** from the real CMF Phone 1 (`launch speed`, `tilt weight`, `return swing`, `edit drag`, `photo parallax`!).
+  2. Build an optimized **non-debuggable release/R8 build** check once motion feedback is in to measure true cold-start & p95 120 Hz frame times.
+  3. On emulator: finish **Volume dialog white speaker/music icons**, **settled single-line WP 8.1 Lock Screen / Glance**, and **`DefaultTransitionHandler` global 3D Turnstile**.
+  4. When human shares top 5–10 daily apps, fork **Sideport (MIT)** (`HarlenPostill/Sidekit`) for Phase 5 recipes.
+  5. *(End of Session 17)*
