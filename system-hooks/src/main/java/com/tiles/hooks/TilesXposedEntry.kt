@@ -1,16 +1,19 @@
 package com.tiles.hooks
 
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Camera
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.os.Bundle
-import android.view.Gravity
+import android.os.Handler
+import android.os.Looper
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.Animation
 import android.view.animation.Interpolator
 import android.view.animation.Transformation
-import android.graphics.Camera
 import android.widget.ImageView
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.XC_MethodHook
@@ -35,7 +38,7 @@ class TilesXposedEntry : IXposedHookLoadPackage {
             "com.android.systemui" -> {
                 XposedBridge.log("$TAG: attached to com.android.systemui")
                 hookSystemUiZeroRadiusChrome(lpparam)
-                hookSystemUiNavBarStartEmblem(lpparam)
+                hookSystemUiWp81NavBar(lpparam)
             }
             else -> {
                 // Global Turnstile activity transitions across all regular user apps.
@@ -86,10 +89,14 @@ class TilesXposedEntry : IXposedHookLoadPackage {
     }
 
     /**
-     * Replaces the center Home button drawable inside SystemUI NavigationBarView
-     * with the WP 8.1 perspective four-pane Start emblem (private-use build only).
+     * Replaces Android's native 3-button NavigationBar icons AND functions with WP 8.1:
+     * - back (<-): tap = Back, long-press = Recents / App Switcher (exact WP 8.1!)
+     * - home (Start emblem): tap = Home / Start
+     * - recent_apps (Search glass): tap = Search (launches Tiles search / web search fallback),
+     *   long-press = Recents backup
+     * Verified Android 16 SystemUIGoogle.apk IDs: id/back, id/home, id/recent_apps.
      */
-    private fun hookSystemUiNavBarStartEmblem(lpparam: XC_LoadPackage.LoadPackageParam) {
+    private fun hookSystemUiWp81NavBar(lpparam: XC_LoadPackage.LoadPackageParam) {
         val candidates = listOf(
             "com.android.systemui.navigationbar.views.NavigationBarView",
             "com.android.systemui.navigationbar.NavigationBarView",
@@ -104,23 +111,123 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                         override fun afterHookedMethod(param: MethodHookParam) {
                             val navView = param.thisObject as? ViewGroup ?: return
                             navView.setBackgroundColor(Color.BLACK)
-                            val homeId = navView.resources.getIdentifier("home", "id", "com.android.systemui")
-                            if (homeId != 0) {
-                                val homeBtn = navView.findViewById<View>(homeId)
-                                if (homeBtn is ImageView) {
-                                    homeBtn.setImageDrawable(Wp81StartDrawable(Color.WHITE))
-                                }
-                            }
-                            XposedBridge.log("$TAG: replaced NavBar Home emblem & AMOLED background via $cls")
+                            // Re-apply after SystemUI finishes binding button drawables.
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                applyWp81NavBar(navView)
+                            }, 350L)
+                            XposedBridge.log("$TAG: hooked WP 8.1 NavBar icons & actions via $cls")
                         }
                     },
                 )
+                // Re-apply whenever SystemUI refreshes nav button icons (theme/rotation/dark mode)
+                runCatching {
+                    XposedHelpers.findAndHookMethod(
+                        clazz,
+                        "updateNavButtonIcons",
+                        object : XC_MethodHook() {
+                            override fun afterHookedMethod(param: MethodHookParam) {
+                                val navView = param.thisObject as? ViewGroup ?: return
+                                applyWp81NavBar(navView)
+                            }
+                        },
+                    )
+                }
             }.onFailure {
                 XposedBridge.log("$TAG: NavBar hook failed on $cls: ${it.message}")
             }
             return
         }
         XposedBridge.log("$TAG: no matching NavigationBarView class found in SystemUI")
+    }
+
+    private fun applyWp81NavBar(navView: ViewGroup) {
+        runCatching {
+            val res = navView.resources
+            val pkg = "com.android.systemui"
+            navView.setBackgroundColor(Color.BLACK)
+
+            val backBtn = findId(navView, res, "back", pkg)
+            val homeBtn = findId(navView, res, "home", pkg)
+            val recentsBtn = findId(navView, res, "recent_apps", pkg)
+
+            if (backBtn is ImageView) {
+                backBtn.setImageDrawable(Wp81BackDrawable(Color.WHITE))
+                backBtn.background = null
+                backBtn.setOnLongClickListener { view ->
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    triggerRecents(view.context)
+                    true
+                }
+            }
+
+            if (homeBtn is ImageView) {
+                homeBtn.setImageDrawable(Wp81StartDrawable(Color.WHITE))
+                homeBtn.background = null
+            }
+
+            if (recentsBtn is ImageView) {
+                recentsBtn.setImageDrawable(Wp81SearchDrawable(Color.WHITE))
+                recentsBtn.background = null
+                recentsBtn.setOnClickListener { view ->
+                    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    launchWp81Search(view.context)
+                }
+                recentsBtn.setOnLongClickListener { view ->
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    triggerRecents(view.context)
+                    true
+                }
+            }
+        }.onFailure {
+            XposedBridge.log("$TAG: applyWp81NavBar error: ${it.message}")
+        }
+    }
+
+    private fun findId(root: ViewGroup, res: android.content.res.Resources, name: String, pkg: String): View? {
+        val id = res.getIdentifier(name, "id", pkg)
+        return if (id != 0) root.findViewById(id) else null
+    }
+
+    private fun triggerRecents(context: Context) {
+        runCatching {
+            val intent = Intent("com.android.internal.intent.action.TOGGLE_RECENTS")
+            val sm = Class.forName("android.os.ServiceManager")
+            val binder = sm.getMethod("getService", String::class.java).invoke(null, "statusbar")
+            if (binder != null) {
+                val stub = Class.forName("com.android.internal.statusbar.IStatusBarService\$Stub")
+                val svc = stub.getMethod("asInterface", android.os.IBinder::class.java).invoke(null, binder)
+                svc?.javaClass?.getMethod("toggleRecentApps")?.invoke(svc)
+                return
+            }
+            context.sendBroadcast(intent)
+        }.onFailure {
+            XposedBridge.log("$TAG: triggerRecents failed: ${it.message}")
+        }
+    }
+
+    private fun launchWp81Search(context: Context) {
+        val pm = context.packageManager
+        val tilesSearch = Intent(Intent.ACTION_SEARCH).apply {
+            setPackage("com.tiles.app")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val candidates = listOf(
+            tilesSearch,
+            Intent(Intent.ACTION_WEB_SEARCH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            pm.getLaunchIntentForPackage("com.tiles.app")?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra("open_search", true)
+            },
+        )
+        for (intent in candidates) {
+            if (intent != null && intent.resolveActivity(pm) != null) {
+                runCatching {
+                    context.startActivity(intent)
+                    return
+                }
+            }
+        }
+        XposedBridge.log("$TAG: no search activity resolved")
     }
 
     /**

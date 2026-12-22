@@ -143,3 +143,11 @@ Case rules `[S]`:
 - Action Center shade settle: `SHADE_MS = 260 ms`, `SHADE_TOP = 50`, `SHADE_SIDE = 4`, `SHADE_GAP = 3`, 4 quick actions across (each a tilting quad).
 - Toast: swivel in `300 ms`, swivel out `199 ms`.
 - Still to measure `[M]` from `reference/set-a-wp81/` captures: exact dark/light theme role hex values, exact tile gap & WP 8.1 App Bar height, exact Nav Bar height & glyphs.
+
+### 5.7 Native Android Navigation Bar — WP 8.1 Icons & Functions (Human Requirement, 2026-12-22)
+Replace Android's native 3-button nav icons AND actions via `:system-hooks` (or AOSP Patch `0003`):
+| Slot (`SystemUIGoogle.apk` ID) | WP 8.1 Icon | Tap Action | Long-Press Action |
+| --- | --- | --- | --- |
+| Left (`id/back`) | Thin left arrow (`←`, `Wp81BackDrawable`) | Back | **Recents / App Switcher** (`IStatusBarService.toggleRecentApps`) |
+| Center (`id/home`) | Perspective 4-pane Start mark (`Wp81StartDrawable`, private build) | Home / Start | Reachability / Voice (future) |
+| Right (`id/recent_apps`) | Thin magnifying glass (`🔍`, `Wp81SearchDrawable`) | **Search** (`com.tiles.app` search / `ACTION_WEB_SEARCH`) | Recents backup |

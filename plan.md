@@ -17,12 +17,13 @@
 >   - **Current `maximumchar/tiles-phone` Gradle app** is NOT the final product — it is our **verified design/motion prototype + future preinstalled AOSP system app codebase** (Selawik OFL fonts + exact `ztOS` 3D motion constants already built & verified on emulator!).
 >   - **Why AOSP hasn't been cloned/compiled yet (HARDWARE LIMIT):** This MacBook Air M5 has **16 GB RAM, 67 GB free disk, macOS ARM64**. AOSP requires a **Linux x86_64 host** with **32–64 GB RAM** and **350–450+ GB free disk** (macOS host compilation is unsupported by Google).
 >   - **Bootloader/flash gate (UNCHANGED):** Stay on virtual device / emulator (**Cuttlefish** or **AVD built from our modified AOSP**) until the modified ROM works completely fine; ONLY then unlock/flash CMF Phone 1 (`00120647Y003635`, currently **LOCKED**) with explicit approval + off-device backup + verified stock restore!
-> - **Current Phase:** **Path 2 LIVE on Rooted Android 16 Emulator (`Tiles_API_36_Root`) — BOTH RROs + Selawik + Default HOME Active!**
->   - **`com.tiles.overlay.framework`** (`/product/overlay/TilesWP81/TilesWP81.apk`) — `STATE_ENABLED`, `0dp` corners, `180/250/380 ms` timings, AMOLED black surfaces, Cobalt `#0050EF` primary tokens.
->   - **`com.tiles.overlay.systemui`** (`/product/overlay/TilesSystemUI/TilesSystemUI.apk`) — `STATE_ENABLED`, **23+ IDMAP entries verified live** from `SystemUIGoogle.apk`! Quick Settings tiles, brightness slider, notifications, and volume slider fill are **razor-sharp `0dp` WP 8.1 rectangles on AMOLED `#000000` in Selawik**!
->   - **System-wide `Selawik` font LIVE** across Settings, Quick Settings, clock, notifications.
->   - **`Tiles` (`com.tiles.app`) is DEFAULT `HOME`** on `Tiles_API_36_Root`; auto-hides its duplicate in-app nav bar when Android 3-button nav (`navigation_mode == 0`) is enabled!
->   - **Next milestone:** Install **Magisk + Zygisk + LSPosed** on `Tiles_API_36_Root` (via `rootAVD`), enable **`:system-hooks`** to swap the real NavBar Home button to the WP 8.1 Start emblem + kill remaining pill shapes in Volume/Notifications + enable **global 3D Turnstile transitions across stock apps**, AND properly apply Cobalt Monet JSON via escaped quotes!
+> - **Current Phase:** **Path 2 LIVE on `Tiles_API_36_Root` — WP 8.1 native NavBar icons + functions BUILT in `:system-hooks`!**
+>   - **Active on emulator:** `com.tiles.overlay.framework` + `com.tiles.overlay.systemui` (`STATE_ENABLED`, sharp `0dp` QS tiles/brightness/notifications/volume fill), system-wide **Selawik font**, **Cobalt `#0050EF` Monet preset**, persistent Dark Mode, 3-button nav, `com.tiles.app` as DEFAULT `HOME`!
+>   - **`:system-hooks` upgraded with full WP 8.1 native NavBar icons + actions** (verified Android 16 IDs `id/back`, `id/home`, `id/recent_apps`):
+>     - Left (`←`, `Wp81BackDrawable`): tap = Back, **long-press = Recents / App Switcher** (`IStatusBarService.toggleRecentApps`)!
+>     - Center (`Wp81StartDrawable`, private build): tap = Start/Home!
+>     - Right (`🔍`, `Wp81SearchDrawable`): **tap = Search** (`ACTION_SEARCH` → `com.tiles.app` All Apps / web search fallback), long-press = Recents backup!
+>   - **Next milestone:** Root `Tiles_API_36_Root` ramdisk with **Magisk + Zygisk + LSPosed** (`rootAVD`), enable **`:system-hooks`**, and capture live screenshots proving the **WP 8.1 native NavBar + zero-radius dialogs + global Turnstile swings**!
 >   - CMF Phone 1 (`00120647Y003635`) stays safely **LOCKED** & untouched until emulator passes completely & human approves.
 > - **Private GitHub Repo:** **`https://github.com/maximumchar/tiles-phone`** (`git@github.com:maximumchar/tiles-phone.git`, account `maximumchar`, SSH auth configured via `gh` CLI).
 > - **UPDATED HUMAN DIRECTION (2026-12-21):**
@@ -760,3 +761,43 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
      - Global 3D Turnstile swing across stock apps!
   3. Build **Start tile edit mode** (long-press, resize S/M/W, unpin, drag-reorder), persistence, and photo parallax inside `:launcher`.
   4. *(End of Session 10)*
+
+### Session 11 — 2026-12-22 (WP 8.1 native NavBar icons + functions + Cobalt Monet preset!)
+- **What was done:**
+  - Recorded explicit human requirement: **replace native Android navigation bar icons AND their functions with WP 8.1 equivalents** (`docs/DESIGN_SPEC.md` §5.7 + `plan.md`).
+  - Verified exact button IDs directly inside Android 16 `SystemUIGoogle.apk`: **`id/back` (`0x7f0a0111`)**, **`id/home` (`0x7f0a03eb`)**, **`id/recent_apps` (`0x7f0a06e8`)**.
+  - Properly applied escaped **`theme_customization_overlay_packages`** Cobalt (`#0050EF`, `VIBRANT`, `preset`) JSON on `Tiles_API_36_Root` and verified in **`r16-monet-qs.png`** (QS accents `AndroidWifi` / `On` / arrows flipped straight to `#0050EF` Cobalt!).
+  - Created **`Wp81BackDrawable.kt`** (`←` thin arrow) & **`Wp81SearchDrawable.kt`** (`🔍` thin magnifying glass) in `:system-hooks`.
+  - Upgraded **`TilesXposedEntry.kt`** `hookSystemUiWp81NavBar`:
+    - Hooks both `onFinishInflate` and `updateNavButtonIcons` on `com.android.systemui.navigationbar.views.NavigationBarView`.
+    - Left (`id/back`): `Wp81BackDrawable`, tap = Back, **long-press = Recents** (`IStatusBarService.toggleRecentApps`).
+    - Center (`id/home`): `Wp81StartDrawable`, tap = Home / Start.
+    - Right (`id/recent_apps`): `Wp81SearchDrawable`, **tap = Search** (`ACTION_SEARCH` targeting `com.tiles.app`, web search fallback), long-press = Recents backup.
+    - Paints `NavigationBarView` pure **AMOLED `#000000`**, strips button ripple backgrounds.
+  - Added `ACTION_SEARCH` intent-filter + `open_search` routing in `app/AndroidManifest.xml` and `MainActivity.kt` so native WP 8.1 Search opens `AllApps` directly.
+  - Verified reachability of `newbit1/rootAVD`, `topjohnwu/Magisk`, and `JingMatrix/LSPosed` on GitHub (`HTTP 200/301/302`).
+  - Rebuilt `:system-hooks:assembleDebug` + `:app:assembleDebug`, installed both on `Tiles_API_36_Root`, pushed to `maximumchar/tiles-phone`.
+- **What worked:**
+  - Escaped Monet JSON succeeded cleanly — `r16-monet-qs.png` confirms real Cobalt `#0050EF` active accents!
+  - All 3 native NavBar button IDs verified directly from `SystemUIGoogle.apk`.
+  - `rootAVD`, `Magisk`, and `JingMatrix/LSPosed` all reachable for the emulator root step next!
+- **What failed / gotchas:**
+  - `:system-hooks` APK is compiled & installed on `Tiles_API_36_Root`, **NOT yet active** until Magisk + Zygisk + LSPosed are installed into the emulator ramdisk via `rootAVD`.
+  - Note `JingMatrix/LSPosed` returned HTTP `301` redirect — check redirect target URL when downloading release zip.
+  - `r16-monet-qs.png` shows the active QS tile *background* is still light lavender tint (Material 3 `colorPrimaryContainer` tonal palette) — once LSPosed is active, we can hook the active QS tile background directly to solid **`#0050EF` Cobalt with white text**!
+- **What NOT to do:**
+  - **Do NOT** forget to pass `open_search` / `ACTION_SEARCH` when replacing `recent_apps` — keep long-press Back as the primary Recents gesture and long-press Search as backup.
+  - **Do NOT** touch the real CMF Phone 1 (`00120647Y003635`) until the full rooted emulator stack passes end-to-end AND human approves.
+- **Current state:**
+  - Build: `:system-hooks`, `:app`, `:overlay-framework`, `:overlay-systemui`, `:launcher`, `:design` all build cleanly.
+  - Emulator `Tiles_API_36_Root` (`emulator-5554`): Selawik + both RROs + Cobalt Monet + Dark Mode + 3-button nav + `Tiles` default HOME + `:system-hooks` APK installed (awaiting LSPosed activation).
+  - Real phone: `00120647Y003635` untouched, bootloader LOCKED.
+- **Exact next steps:**
+  1. Shallow-clone `newbit1/rootAVD` into gitignored `upstream/rootAVD/`, patch `Tiles_API_36_Root` `ramdisk.img` with **Magisk**, install **Zygisk + LSPosed** (`JingMatrix/LSPosed`), reboot emulator.
+  2. Enable **`:system-hooks`** in LSPosed (`android` + `com.android.systemui` + target user apps), reboot/restart SystemUI, and visually verify:
+     - Native **WP 8.1 `←` | `⊞` | `🔍` NavBar icons** + **long-press Back → Recents** + **tap Search → Tiles All Apps**!
+     - Active QS tiles painted solid **Cobalt `#0050EF` + white text**!
+     - Outer volume dialog & collapsed silent notif card flattened to `0dp`!
+     - Global 3D Turnstile swing opening stock Android apps!
+  3. Build **Start tile edit mode** (long-press, resize S/M/W, unpin, drag-reorder), persistence, and photo parallax inside `:launcher`.
+  4. *(End of Session 11)*

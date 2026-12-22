@@ -83,12 +83,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val installedApps = queryLaunchableApps()
+        val initialRoute = if (
+            intent?.action == Intent.ACTION_SEARCH ||
+            intent?.getBooleanExtra("open_search", false) == true
+        ) {
+            ShellRoute.AllApps
+        } else {
+            ShellRoute.Start
+        }
 
         setContent {
             var accent by remember { mutableStateOf(TileAccent.COBALT) }
             var showGridOverlay by remember { mutableStateOf(false) }
             var slowMotion by remember { mutableStateOf(false) }
-            var route by remember { mutableStateOf<ShellRoute>(ShellRoute.Start) }
+            var route by remember { mutableStateOf<ShellRoute>(initialRoute) }
             var launchRevision by remember { mutableIntStateOf(0) }
             var isReturningToStart by remember { mutableStateOf(false) }
             val pageExitProgress = remember { Animatable(0f) } // 0 = visible, 1 = swung away
