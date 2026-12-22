@@ -963,3 +963,44 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   2. Polish remaining small details if wanted: Volume dialog Compose icon tint (`#FFFFFF` on Cobalt), notification circular badge tint (`#B6C4FF` → `#0050EF`), WP 8.1 Lock Screen / Glance styling, and global `WindowManager/Shell` remote transition hook for 3D Turnstile on third-party app launches.
   3. When human reconnects CMF Phone 1 (`00120647Y003635`), run Layer A 120 Hz on-device feel test (NO unlock/root/flash!).
   4. *(End of Session 15)*
+
+### Session 16 — 2026-12-22 (Pure AMOLED Metro Notification Shade COMPLETE + Lock Screen & Volume Icon hooks wired)
+- **What was done:**
+  - **Overhauled Android 16's native notification shade into pure Metro / WP 8.1 Action Center (`TilesXposedEntry.kt` `hookSystemUiMetroNotificationShade`):**
+    - Forced **`ScrimView`**, **`ScrimDrawable`**, and **`NotificationShadeWindowView`** to pure **`#000000` AMOLED** (kills `#11131C` blue-grey frame!).
+    - Kept **`NotificationStackScrollLayout`** transparent (`background = null`, `mSidePaddings = 0`) so the top 4 WP 8.1 Quick Action squares stay crisp and visible above the edge-to-edge notification stream.
+    - Flattened **`NotificationBackgroundView`** (`setTint(Color.BLACK)` + `onDraw` `1px` `#2B2B2B` bottom hairline divider — ZERO Material card boxes!).
+    - Hooked **`NotificationExpandButton`** & **`ExpandableNotificationRow`** (`onFinishInflate`, `updateBackgroundColors`, `onLayout`): stripped clunky square expand-chevron boxes, stripped pastel `#B6C4FF` circular icon backgrounds, forced pure monochrome **white** glyphs (`SRC_IN`), and uppercased `app_name_text` (`VECTOR • now`).
+    - Flattened **`FooterView`** (`mClearAllButton` / `mManageOrHistoryButton`): stripped bulky boxes into flat borderless WP 8.1 text links (`Manage` / `Clear all`) using `post(apply)`.
+    - Hooked **`SectionHeaderView`** (`Silent`) to pure `#000000` + subtle grey typography.
+  - **Verified LIVE on `Tiles_API_36_Root` (`wp81-lock-before.png` — caught settled Metro Action Center! + `wp81-vol-white.png` heads-up banner):**
+    - Top row: **4 razor-sharp centered icon-only WP 8.1 squares** (`Wi-Fi` Cobalt | `Bluetooth` Cobalt | `Flashlight` `#222222` | `Modes` `#222222`).
+    - Background: **100% pure edge-to-edge `#000000` AMOLED** — zero `#11131C`, zero cards, zero shadows!
+    - Rows: **pure white monochrome glyphs**, uppercase `VECTOR` header, bare thin `⌄`/`⌃` chevrons, **`1px` `#2B2B2B` horizontal hairlines**, flat text `Manage` / `Clear all` links, and pure `#000000` WP 8.1 `← | ⊞ | 🔍` NavBar!
+    - Bonus mid-flight capture **`wp81-metro-final.png`**: caught Start screen ztOS 3D staggered return swing WITH continuous Lumia ribbon photo parallax!
+  - **Started Volume white icons & WP 8.1 Lock Screen / Glance hooks:**
+    - Checked USB devices: real CMF Phone 1 (`00120647Y003635`) is NOT connected right now.
+    - Verified exact classes inside `SystemUIGoogle.apk`: `VolumeDialogSliderTrackKt.TrackIcon`, `VolumeDialogRingerViewBinder.bindDrawerButton`, `AnimatableClockView`, and `DefaultTransitionHandler.startAnimation`.
+    - Wired `hookSystemUiVolumeWhiteIcons`, `hookSystemUiWp81LockScreen`, added 1-arg `ImageView.setColorFilter(int)`, removed `system_neutral1_900 -> BLACK` remap, and set `lockscreen_use_double_line_clock 0`.
+- **What worked:**
+  - **Metro Action Center (`wp81-lock-before.png`) is 100% pure WP 8.1!** Heads-up banners (`wp81-vol-white.png`) also flattened to pure `#000000` + white glyphs + bare chevrons!
+  - Zero crashes or SystemUI errors across all hooks.
+- **What failed / still open (honest status):**
+  - **Volume dialog speaker/music icons (`wp81-vol-fixed.png`)** remained dark/black despite `TrackIcon` & `bindDrawerButton` hooks — need to inspect `VolumeDialogSliderViewBinder` / exact `SliderColors` copy path & ringer state color update inside `SystemUIGoogle.apk` next turn!
+  - **Lock Screen (`wp81-lock-wp81b.png` / `wp81-lock-single.png`)** still showed the double-line Pixel clock (`05 / 09`) before fading out on wake — need to re-verify `lockscreen_use_double_line_clock 0` once settled (plus hook `DefaultClockFaceController` / `KeyguardRootView` for left-aligned bottom WP 8.1 Glance clock + lowercase date).
+  - **Global `WindowManager/Shell` 3D Turnstile** (`DefaultTransitionHandler.startAnimation`) not hooked yet.
+  - **First iteration z-order bug caught & fixed:** setting `NotificationStackScrollLayout` background to `BLACK` covered the top 4 QS tiles (`wp81-metro-shade3.png`); fixed immediately by keeping `NSSL` transparent!
+- **What NOT to do:**
+  - **Do NOT** set an opaque background on `NotificationStackScrollLayout` (covers the top 4 Action Center squares!).
+  - **Do NOT** remap `system_neutral1_900` to `Color.BLACK` inside `Resources.getColor` (risks turning dark-surface icons pure black).
+  - **Do NOT** unlock, root, or flash the real CMF Phone 1 (`00120647Y003635`) until ALL emulator checks pass, stock Nothing OS 4.1 restore package + off-device backup are verified, AND human explicitly approves.
+- **Current state:**
+  - Running emulator: `Tiles_API_36_Root` (`emulator-5554`), Magisk `31.0`, Vector `v2.2`, live WP 8.1 NavBar (`←`/`⊞`/`🔍`), **pure AMOLED Metro 4-across Action Center + hairline notification shade + heads-up banners**, Cobalt volume shell/slider, AMOLED sharp Settings, edge-to-edge Start screen (edit mode, drag-to-reorder, persistence, photo parallax, A–Z jump grid).
+  - Real phone: `00120647Y003635` disconnected, bootloader **LOCKED** and untouched.
+- **Exact next steps:**
+  1. Fix the Volume dialog dark speaker/music icons (inspect `VolumeDialogSliderViewBinder` + `VolumeDialogRingerViewBinder` bytecode for exact color source).
+  2. Capture settled single-line Lock Screen after `lockscreen_use_double_line_clock 0` and style bottom-left WP 8.1 Glance clock + lowercase date (`DefaultClockFaceController` / `KeyguardRootView`).
+  3. Prototype global `WindowManager/Shell` `DefaultTransitionHandler.startAnimation` hook (or safe remote transition) for third-party app 3D Turnstile swings.
+  4. When human reconnects CMF Phone 1 (`00120647Y003635`), run Layer A 120 Hz on-device feel test (NO unlock/root/flash!).
+  5. When human shares top 5–10 daily apps, fork **Sideport (MIT)** (`HarlenPostill/Sidekit`) for Phase 5 WP 8.1 app re-rendering.
+  6. *(End of Session 16)*

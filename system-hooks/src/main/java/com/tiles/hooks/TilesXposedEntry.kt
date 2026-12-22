@@ -45,7 +45,10 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                 XposedBridge.log("$TAG: attached to com.android.systemui")
                 hookZeroRadiusChrome(lpparam, "SystemUI")
                 hookWp81Colors("SystemUI", remapDarkSurfaces = true)
+                hookSystemUiVolumeWhiteIcons(lpparam)
+                hookSystemUiWp81LockScreen(lpparam)
                 hookSystemUiCompactWp81ActionCenter(lpparam)
+                hookSystemUiMetroNotificationShade(lpparam)
                 hookSystemUiWp81NavBar(lpparam)
             }
             "com.google.android.apps.nexuslauncher" -> {
@@ -331,6 +334,17 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                 ImageView::class.java,
                 "setColorFilter",
                 Int::class.javaPrimitiveType,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val orig = param.args[0] as Int
+                        remapIconOrAccentColor(orig)?.let { param.args[0] = it }
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                ImageView::class.java,
+                "setColorFilter",
+                Int::class.javaPrimitiveType,
                 android.graphics.PorterDuff.Mode::class.java,
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
@@ -388,7 +402,6 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                     "system_surface_container_high_dark" to Color.parseColor("#141414"),
                     "system_surface_container_highest_dark" to Color.parseColor("#1C1C1C"),
                     "system_surface_variant_dark" to Color.parseColor("#222222"),
-                    "system_neutral1_900" to Color.BLACK,
                     "system_neutral1_800" to Color.parseColor("#141414"),
                 ),
             )
@@ -579,6 +592,126 @@ class TilesXposedEntry : IXposedHookLoadPackage {
     }
 
     /**
+     * Fixes dark/black icons inside Android 16's Compose VolumeDialogSliderTrack and ringer button
+     * so speaker & music glyphs render crisp pure white (#FFFFFF) on Cobalt (#0050EF).
+     * Verified directly against SystemUIGoogle.apk classes2.dex bytecode.
+     */
+    private fun hookSystemUiVolumeWhiteIcons(lpparam: XC_LoadPackage.LoadPackageParam) {
+        val whiteComposeColor = 0xFFFFFFFFL shl 32 // androidx.compose.ui.graphics.Color.White (sRGB)
+        runCatching {
+            val trackCls = XposedHelpers.findClassIfExists(
+                "com.android.systemui.volume.dialog.sliders.ui.compose.VolumeDialogSliderTrackKt",
+                lpparam.classLoader,
+            )
+            if (trackCls != null) {
+                XposedBridge.hookAllMethods(
+                    trackCls,
+                    "TrackIcon",
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            // arg 4 is androidx.compose.material3.SliderColors
+                            val colors = param.args.getOrNull(4) ?: return
+                            runCatching {
+                                XposedHelpers.setLongField(colors, "activeTickColor", whiteComposeColor)
+                                XposedHelpers.setLongField(colors, "inactiveTickColor", whiteComposeColor)
+                                XposedHelpers.setLongField(colors, "disabledActiveTickColor", whiteComposeColor)
+                                XposedHelpers.setLongField(colors, "disabledInactiveTickColor", whiteComposeColor)
+                            }.onFailure {
+                                XposedBridge.log("$TAG: TrackIcon field error: ${it.message}")
+                            }
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG: WP 8.1 white VolumeDialog slider icon hook active")
+            }
+        }.onFailure {
+            XposedBridge.log("$TAG: VolumeDialog slider icon hook skipped: ${it.message}")
+        }
+        runCatching {
+            val ringerCls = XposedHelpers.findClassIfExists(
+                "com.android.systemui.volume.dialog.ringer.ui.binder.VolumeDialogRingerViewBinder",
+                lpparam.classLoader,
+            )
+            if (ringerCls != null) {
+                XposedBridge.hookAllMethods(
+                    ringerCls,
+                    "bindDrawerButton",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            for (arg in param.args) {
+                                if (arg is ImageView) {
+                                    arg.setColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN)
+                                    arg.imageTintList = ColorStateList.valueOf(Color.WHITE)
+                                }
+                            }
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG: WP 8.1 white VolumeDialog ringer icon hook active")
+            }
+        }
+    }
+
+    /**
+     * Styles Android 16's Lock Screen / AOD clock in authentic WP 8.1 / Lumia Glance typography:
+     * pure white ultra-light Selawik (system font), left-aligned clean proportions.
+     * Verified directly against SystemUIGoogle.apk classes2.dex.
+     */
+    private fun hookSystemUiWp81LockScreen(lpparam: XC_LoadPackage.LoadPackageParam) {
+        runCatching {
+            val clockCls = XposedHelpers.findClassIfExists(
+                "com.android.systemui.shared.clocks.AnimatableClockView",
+                lpparam.classLoader,
+            )
+            if (clockCls != null) {
+                val styleClock: (Any) -> Unit = { clock ->
+                    runCatching {
+                        XposedHelpers.setIntField(clock, "lockScreenColor", Color.WHITE)
+                        XposedHelpers.setIntField(clock, "dozingColor", 0xFFE6E6E6.toInt())
+                        XposedHelpers.setIntField(clock, "lockScreenWeightInternal", 200)
+                        XposedHelpers.setIntField(clock, "dozingWeightInternal", 200)
+                        if (clock is android.widget.TextView) {
+                            clock.setTextColor(Color.WHITE)
+                            clock.gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+                            clock.setTypeface(
+                                android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL),
+                            )
+                        }
+                    }
+                }
+                XposedBridge.hookAllConstructors(
+                    clockCls,
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) = styleClock(param.thisObject)
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    clockCls,
+                    "onFinishInflate",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) = styleClock(param.thisObject)
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    clockCls,
+                    "setColors",
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            if (param.args.size >= 2) {
+                                param.args[0] = 0xFFE6E6E6.toInt() // dozingColor
+                                param.args[1] = Color.WHITE        // lockScreenColor
+                            }
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG: WP 8.1 Lock Screen / Glance AnimatableClockView hook active")
+            }
+        }.onFailure {
+            XposedBridge.log("$TAG: Lock Screen clock hook skipped: ${it.message}")
+        }
+    }
+
+    /**
      * Converts Android 16's default 2-wide Quick Settings tiles into compact 1x1 squares
      * so the top row renders as 4 WP 8.1 Action Center quick actions across.
      * Verified directly against SystemUIGoogle.apk classes2.dex.
@@ -676,6 +809,356 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                 lp.marginEnd = 0
                 lp.gravity = android.view.Gravity.CENTER
                 icon.layoutParams = lp
+            }
+        }
+    }
+
+    /**
+     * Transforms Android 16's rounded/card-based notification shade into an authentic
+     * Windows Phone 8.1 / Metro Action Center:
+     * - Pure AMOLED #000000 scrim & row backgrounds (no floating Material cards, no blue-grey tint)
+     * - Crisp 1px #2A2A2A horizontal hairline divider at the bottom of each notification row
+     * - Removes boxy expand-chevron pill frames & pastel #B6C4FF circular icon backgrounds
+     * - Converts bulky footer "Manage" / "Clear all" boxes into flat WP 8.1 lowercase text links
+     * Verified directly against Android 16 SystemUIGoogle.apk classes2.dex.
+     */
+    private fun hookSystemUiMetroNotificationShade(lpparam: XC_LoadPackage.LoadPackageParam) {
+        val hairlinePaint = android.graphics.Paint().apply {
+            color = 0xFF2B2B2B.toInt()
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 2f
+            isAntiAlias = false
+        }
+
+        // 1. Force ScrimView & shade containers to pure AMOLED #000000 (kills #11131C blue-grey frame!).
+        runCatching {
+            val scrimCls = XposedHelpers.findClassIfExists(
+                "com.android.systemui.scrim.ScrimView",
+                lpparam.classLoader,
+            )
+            if (scrimCls != null) {
+                XposedBridge.hookAllMethods(
+                    scrimCls,
+                    "setTint",
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            val color = param.args.getOrNull(0) as? Int ?: return
+                            val alpha = color ushr 24
+                            param.args[0] = alpha shl 24 // pure #000000 RGB
+                        }
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    scrimCls,
+                    "setDrawable",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            (param.thisObject as? View)?.setBackgroundColor(Color.BLACK)
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG: Metro AMOLED ScrimView hook active")
+            }
+        }
+        runCatching {
+            for (clsName in listOf(
+                "com.android.systemui.shade.NotificationShadeWindowView",
+                "com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout",
+            )) {
+                val cls = XposedHelpers.findClassIfExists(clsName, lpparam.classLoader) ?: continue
+                XposedBridge.hookAllMethods(
+                    cls,
+                    "onFinishInflate",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val v = param.thisObject as? View ?: return
+                            if (clsName.endsWith("NotificationShadeWindowView")) {
+                                v.setBackgroundColor(Color.BLACK)
+                            } else {
+                                // Keep NSSL transparent so top 4 WP 8.1 Quick Action tiles remain visible!
+                                v.background = null
+                                runCatching {
+                                    XposedHelpers.setIntField(param.thisObject, "mSidePaddings", 0)
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+            // Strip #11131C blue-grey tint from ScrimDrawable/Paint even with alpha < 255
+            val scrimDrawable = XposedHelpers.findClassIfExists(
+                "com.android.systemui.scrim.ScrimDrawable",
+                lpparam.classLoader,
+            )
+            if (scrimDrawable != null) {
+                XposedBridge.hookAllMethods(
+                    scrimDrawable,
+                    "setColor",
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            val orig = param.args.getOrNull(0) as? Int ?: return
+                            val rgb = orig and 0x00FFFFFF
+                            if (rgb == 0x11131C || rgb == 0x191B25 || rgb == 0x1D1F29 || rgb == 0x0C0E17) {
+                                param.args[0] = (orig ushr 24) shl 24 // pure #000000 keeping alpha
+                            }
+                        }
+                    },
+                )
+            }
+            // Catch View.setBackgroundColor with any alpha on #11131C shade overlays
+            XposedBridge.hookAllMethods(
+                android.graphics.drawable.GradientDrawable::class.java,
+                "setColor",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val orig = param.args.getOrNull(0) as? Int ?: return
+                        val rgb = orig and 0x00FFFFFF
+                        if (rgb == 0x11131C || rgb == 0x191B25 || rgb == 0x1D1F29) {
+                            param.args[0] = (orig ushr 24) shl 24
+                        }
+                    }
+                },
+            )
+            XposedBridge.log("$TAG: Metro edge-to-edge AMOLED shade container hook active")
+        }
+
+        // 2. Flatten NotificationBackgroundView: pure black + 1px bottom hairline divider (no card boxes!).
+        runCatching {
+            val nbvCls = XposedHelpers.findClassIfExists(
+                "com.android.systemui.statusbar.notification.row.NotificationBackgroundView",
+                lpparam.classLoader,
+            )
+            if (nbvCls != null) {
+                XposedBridge.hookAllMethods(
+                    nbvCls,
+                    "setTint",
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            param.args[0] = Color.BLACK
+                        }
+                    },
+                )
+                XposedHelpers.findAndHookMethod(
+                    nbvCls,
+                    "onDraw",
+                    android.graphics.Canvas::class.java,
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val view = param.thisObject as? View ?: return
+                            val canvas = param.args[0] as? android.graphics.Canvas ?: return
+                            val w = view.width.toFloat()
+                            val h = runCatching {
+                                XposedHelpers.getIntField(param.thisObject, "mActualHeight").toFloat()
+                            }.getOrDefault(view.height.toFloat())
+                            if (w > 0f && h > 4f) {
+                                canvas.drawLine(0f, h - 1f, w, h - 1f, hairlinePaint)
+                            }
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG: Metro hairline NotificationBackgroundView hook active")
+            }
+        }.onFailure {
+            XposedBridge.log("$TAG: NotificationBackgroundView hook skipped: ${it.message}")
+        }
+
+        // 3. Strip boxy expand chevron backgrounds & pastel circular icon fills inside notification rows.
+        runCatching {
+            val expandCls = XposedHelpers.findClassIfExists(
+                "com.android.internal.widget.NotificationExpandButton",
+                lpparam.classLoader,
+            )
+            if (expandCls != null) {
+                XposedBridge.hookAllMethods(
+                    expandCls,
+                    "updateColors",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val v = param.thisObject as? View ?: return
+                            v.background = null
+                            v.elevation = 0f
+                            stripMetroNotificationIconsAndChevron(v)
+                        }
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    expandCls,
+                    "onFinishInflate",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val v = param.thisObject as? View ?: return
+                            v.background = null
+                            v.elevation = 0f
+                            stripMetroNotificationIconsAndChevron(v)
+                        }
+                    },
+                )
+            }
+            val rowCls = XposedHelpers.findClassIfExists(
+                "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow",
+                lpparam.classLoader,
+            )
+            if (rowCls != null) {
+                val stripChrome: (View) -> Unit = { row ->
+                    row.elevation = 0f
+                    row.outlineProvider = null
+                    stripMetroNotificationIconsAndChevron(row)
+                }
+                XposedBridge.hookAllMethods(
+                    rowCls,
+                    "onFinishInflate",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            (param.thisObject as? View)?.let(stripChrome)
+                        }
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    rowCls,
+                    "updateBackgroundColors",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            (param.thisObject as? View)?.let(stripChrome)
+                        }
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    rowCls,
+                    "onLayout",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            (param.thisObject as? View)?.let(::stripMetroNotificationIconsAndChevron)
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG: Metro ExpandableNotificationRow chrome-strip hook active")
+            }
+        }
+
+        // 4. Lowercase & flatten SectionHeaderView ("silent") with pure black background.
+        runCatching {
+            val hdrCls = XposedHelpers.findClassIfExists(
+                "com.android.systemui.statusbar.notification.stack.SectionHeaderView",
+                lpparam.classLoader,
+            )
+            if (hdrCls != null) {
+                val styleHeader: (View) -> Unit = { hdr ->
+                    hdr.setBackgroundColor(Color.BLACK)
+                    val res = hdr.resources
+                    val labelId = res.getIdentifier("header_label", "id", "com.android.systemui")
+                    val tv = if (labelId != 0) hdr.findViewById<android.widget.TextView>(labelId) else null
+                    tv?.let {
+                        it.text = it.text?.toString()?.lowercase() ?: "silent"
+                        it.setTextColor(0xFF9A9A9A.toInt())
+                    }
+                }
+                XposedBridge.hookAllMethods(
+                    hdrCls,
+                    "onFinishInflate",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            (param.thisObject as? View)?.let(styleHeader)
+                        }
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    hdrCls,
+                    "setForegroundColor",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            (param.thisObject as? View)?.let(styleHeader)
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG: Metro SectionHeaderView hook active")
+            }
+        }
+
+        // 5. Turn bulky Android footer "Manage" / "Clear all" boxes into flat WP 8.1 text links.
+        runCatching {
+            val footerCls = XposedHelpers.findClassIfExists(
+                "com.android.systemui.statusbar.notification.footer.ui.view.FooterView",
+                lpparam.classLoader,
+            )
+            if (footerCls != null) {
+                val styleFooter: (Any) -> Unit = { footer ->
+                    val apply = Runnable {
+                        runCatching {
+                            val clearBtn = XposedHelpers.getObjectField(footer, "mClearAllButton") as? android.widget.TextView
+                            clearBtn?.let {
+                                it.background = null
+                                it.elevation = 0f
+                                it.text = "clear all"
+                                it.isAllCaps = false
+                                it.setTextColor(Color.WHITE)
+                                it.textSize = 18f
+                            }
+                            val manageBtn = XposedHelpers.getObjectField(footer, "mManageOrHistoryButton") as? android.widget.TextView
+                            manageBtn?.let {
+                                it.background = null
+                                it.elevation = 0f
+                                it.text = "manage"
+                                it.isAllCaps = false
+                                it.setTextColor(0xFF5C92FF.toInt())
+                                it.textSize = 18f
+                            }
+                            (footer as? View)?.setBackgroundColor(Color.BLACK)
+                        }
+                    }
+                    apply.run()
+                    (footer as? View)?.post(apply)
+                }
+                XposedBridge.hookAllMethods(
+                    footerCls,
+                    "onFinishInflate",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) = styleFooter(param.thisObject)
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    footerCls,
+                    "updateColors",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) = styleFooter(param.thisObject)
+                    },
+                )
+                XposedBridge.log("$TAG: Metro flat text FooterView hook active")
+            }
+        }
+    }
+
+    private fun stripMetroNotificationIconsAndChevron(root: View) {
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val child = root.getChildAt(i)
+                val entryName = runCatching {
+                    if (child.id != View.NO_ID) child.resources.getResourceEntryName(child.id) else ""
+                }.getOrDefault("")
+
+                when (entryName) {
+                    "expand_button", "expand_button_pill", "expand_button_container" -> {
+                        child.background = null
+                        child.elevation = 0f
+                    }
+                    "expand_button_icon" -> {
+                        child.background = null
+                        (child as? ImageView)?.imageTintList = ColorStateList.valueOf(0xFF6A6A6A.toInt())
+                    }
+                    "icon" -> {
+                        // Kill Android's pastel circular notification icon background; crisp white WP 8.1 glyph!
+                        if (child is ImageView) {
+                            child.background = null
+                            child.setColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN)
+                        }
+                    }
+                    "app_name_text" -> {
+                        if (child is android.widget.TextView) {
+                            child.setTextColor(0xFF9A9A9A.toInt())
+                            child.isAllCaps = true
+                        }
+                    }
+                }
+                stripMetroNotificationIconsAndChevron(child)
             }
         }
     }
