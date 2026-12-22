@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -44,8 +46,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -78,6 +82,11 @@ fun StartScreen(
     tiles: List<TileItem>,
     slowMoFactor: Float,
     launchRevision: Int,
+    editingTileId: String?,
+    onEditingTileChange: (String?) -> Unit,
+    onResizeTile: (String) -> Unit,
+    onMoveTileRow: (String, Int) -> Unit,
+    onUnpinTile: (String) -> Unit,
     onTileLaunched: (TileItem) -> Unit,
     onOpenAllApps: () -> Unit,
     onOpenActionCenter: () -> Unit,
@@ -86,6 +95,7 @@ fun StartScreen(
     val theme = LocalTileTheme.current
     val scale = LocalWpScale.current
     val density = LocalDensity.current.density
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
     val maxRow = remember(tiles) { tiles.maxOfOrNull { it.row + it.span.rowSpan - 1 } ?: 0 }
@@ -218,13 +228,22 @@ fun StartScreen(
         val camDist = WpMotion.cameraDistanceDp(viewportHeightPx, density)
         val totalHeightDp = cellDp * (maxRow + 1) + gap * maxRow + scale.wp(92f)
 
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(horizontal = outerPad)
-                .padding(top = scale.wp(8f), bottom = scale.wp(20f)),
+                .pointerInput(editingTileId) {
+                    if (editingTileId != null) {
+                        detectTapGestures { onEditingTileChange(null) }
+                    }
+                },
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = outerPad)
+                    .padding(top = scale.wp(8f), bottom = scale.wp(20f)),
+            ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -301,6 +320,19 @@ fun StartScreen(
                         if (retT <= 0.01f) 0f else (0.18f + 0.82f * retEased).coerceIn(0f, 1f)
                     }
 
+                    val isEditingAny = editingTileId != null
+                    val isSelectedEdit = editingTileId == tile.id
+                    val editScale = when {
+                        isSelectedEdit -> 0.94f
+                        isEditingAny -> 0.84f
+                        else -> 1f
+                    }
+                    val editAlpha = when {
+                        isSelectedEdit -> 1f
+                        isEditingAny -> 0.40f
+                        else -> 1f
+                    }
+
                     StartTileCell(
                         tile = tile,
                         widthDp = wDp,
@@ -308,15 +340,30 @@ fun StartScreen(
                         viewportHeightPx = viewportHeightPx,
                         flipTrigger = flipTrigger,
                         slowMoFactor = slowMoFactor,
-                        onTap = { triggerLaunch(tile) },
+                        isSelectedEdit = isSelectedEdit,
+                        onTap = {
+                            if (isEditingAny) {
+                                onEditingTileChange(if (isSelectedEdit) null else tile.id)
+                            } else {
+                                triggerLaunch(tile)
+                            }
+                        },
+                        onLongPress = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onEditingTileChange(tile.id)
+                        },
+                        onResize = { onResizeTile(tile.id) },
+                        onMoveUp = { onMoveTileRow(tile.id, -1) },
+                        onMoveDown = { onMoveTileRow(tile.id, 1) },
+                        onUnpin = { onUnpinTile(tile.id) },
                         modifier = Modifier
                             .offset(x = xDp, y = yDp)
                             .graphicsLayer {
                                 rotationY = rotY
                                 translationX = shiftX
-                                scaleX = tileScale
-                                scaleY = tileScale
-                                this.alpha = alpha
+                                scaleX = tileScale * editScale
+                                scaleY = tileScale * editScale
+                                this.alpha = alpha * editAlpha
                                 // Swing around each tile's OWN left edge (ztOS secret!)
                                 transformOrigin = TransformOrigin(0f, 0.5f)
                                 cameraDistance = camDist
@@ -353,6 +400,25 @@ fun StartScreen(
                     }
                 }
             }
+            }
+            if (editingTileId != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = scale.wp(12f))
+                        .background(Color.Black.copy(alpha = 0.88f))
+                        .border(scale.wp(2f), theme.foreground)
+                        .clickable { onEditingTileChange(null) }
+                        .padding(horizontal = scale.wp(18f), vertical = scale.wp(8f)),
+                ) {
+                    Text(
+                        text = "done editing",
+                        color = theme.foreground,
+                        fontFamily = SelawikRegular,
+                        fontSize = scale.fontSmall,
+                    )
+                }
+            }
         }
     }
 }
@@ -365,7 +431,13 @@ private fun StartTileCell(
     viewportHeightPx: Float,
     flipTrigger: Int,
     slowMoFactor: Float,
+    isSelectedEdit: Boolean,
     onTap: () -> Unit,
+    onLongPress: () -> Unit,
+    onResize: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onUnpin: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val theme = LocalTileTheme.current
@@ -395,6 +467,7 @@ private fun StartTileCell(
     WpTiltContainer(
         slowMoFactor = slowMoFactor,
         onTap = onTap,
+        onLongPress = onLongPress,
         modifier = modifier
             .width(widthDp)
             .height(heightDp),
@@ -407,7 +480,10 @@ private fun StartTileCell(
                     // Fixed unified FOV camera eliminates trapezoid fisheye warp on wide tiles!
                     cameraDistance = unifiedCamDist * 1.15f
                 }
-                .background(bgColor), // Sharp 0dp corners per WP 8.1 [S]
+                .background(bgColor) // Sharp 0dp corners per WP 8.1 [S]
+                .then(
+                    if (isSelectedEdit) Modifier.border(scale.wp(2.5f), Color.White) else Modifier,
+                ),
         ) {
             if (!showBack) {
                 // FRONT FACE
@@ -449,7 +525,7 @@ private fun StartTileCell(
                         )
                     }
 
-                    if (tile.span != TileSpan.SMALL) {
+                    if (tile.span != TileSpan.SMALL && !isSelectedEdit) {
                         Text(
                             text = tile.label.lowercase(Locale.getDefault()),
                             color = Color.White,
@@ -492,23 +568,74 @@ private fun StartTileCell(
                     )
                 }
             }
+
+            if (isSelectedEdit) {
+                val ctrlSize = scale.wp(28f)
+                EditTileControlButton(
+                    glyph = "✕",
+                    size = ctrlSize,
+                    onClick = onUnpin,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
+                EditTileControlButton(
+                    glyph = "⤢",
+                    size = ctrlSize,
+                    onClick = onResize,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
+                Row(modifier = Modifier.align(Alignment.TopStart)) {
+                    EditTileControlButton(glyph = "↑", size = ctrlSize, onClick = onMoveUp)
+                    EditTileControlButton(glyph = "↓", size = ctrlSize, onClick = onMoveDown)
+                }
+            }
         }
     }
 }
 
+@Composable
+private fun EditTileControlButton(
+    glyph: String,
+    size: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scale = LocalWpScale.current
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(Color.Black)
+            .border(scale.wp(1.5f), Color.White)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = glyph,
+            color = Color.White,
+            fontFamily = SelawikRegular,
+            fontSize = scale.fontSmall,
+        )
+    }
+}
+
 /**
- * WP 8.1 Alphabetical All Apps list with accent square glyphs & crisp letter group headers.
+ * WP 8.1 Alphabetical All Apps list with accent square glyphs, crisp letter group headers,
+ * full-screen 4-column A–Z jump grid, and long-press "pin to start".
  */
 @Composable
 fun AllAppsScreen(
     apps: List<InstalledAppEntry>,
     slowMoFactor: Float,
     onLaunchApp: (InstalledAppEntry) -> Unit,
+    onPinApp: (InstalledAppEntry) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val theme = LocalTileTheme.current
     val scale = LocalWpScale.current
+    val haptics = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var showJumpGrid by remember { mutableStateOf(false) }
 
     val grouped = remember(apps) {
         apps.sortedBy { it.label.lowercase(Locale.getDefault()) }
@@ -518,83 +645,157 @@ fun AllAppsScreen(
             }
             .toSortedMap()
     }
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(theme.background)
-            .padding(horizontal = scale.marginOuter),
-    ) {
-        item {
-            Spacer(modifier = Modifier.height(scale.wp(12f)))
-            Text(
-                text = "← start",
-                color = theme.accent,
-                fontFamily = SelawikRegular,
-                fontSize = scale.fontMedium,
-                modifier = Modifier
-                    .clickable { onBack() }
-                    .padding(vertical = scale.wp(8f)),
-            )
-            Spacer(modifier = Modifier.height(scale.wp(6f)))
-        }
-
+    val headerIndices = remember(grouped) {
+        val map = HashMap<String, Int>()
+        var idx = 1
         grouped.forEach { (letter, groupApps) ->
-            item(key = "hdr_$letter") {
-                Box(
-                    modifier = Modifier
-                        .padding(top = scale.wp(14f), bottom = scale.wp(6f))
-                        .size(scale.wp(60f))
-                        .border(scale.wp(2f), theme.accent),
-                    contentAlignment = Alignment.BottomStart,
+            map[letter] = idx
+            idx += 1 + groupApps.size
+        }
+        map
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(theme.background)) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = scale.marginOuter),
+        ) {
+            item {
+                Spacer(modifier = Modifier.height(scale.wp(12f)))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = letter,
+                        text = "← start",
                         color = theme.accent,
-                        fontFamily = SelawikSemilight,
-                        fontSize = scale.fontLarge,
-                        modifier = Modifier.padding(start = scale.wp(9f), bottom = scale.wp(6f)),
+                        fontFamily = SelawikRegular,
+                        fontSize = scale.fontMedium,
+                        modifier = Modifier
+                            .clickable { onBack() }
+                            .padding(vertical = scale.wp(8f)),
+                    )
+                    Text(
+                        text = "hold app to pin",
+                        color = theme.subtle,
+                        fontFamily = SelawikLight,
+                        fontSize = scale.fontSmall,
                     )
                 }
+                Spacer(modifier = Modifier.height(scale.wp(6f)))
             }
-            items(groupApps, key = { it.packageName }) { app ->
-                WpTiltContainer(
-                    slowMoFactor = slowMoFactor,
-                    onTap = { onLaunchApp(app) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = scale.wp(8f)),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(scale.wp(56f))
-                                .background(theme.accent),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = app.label.take(1).uppercase(Locale.getDefault()),
-                                color = Color.White,
-                                fontFamily = SelawikLight,
-                                fontSize = scale.fontLarge,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(scale.wp(16f)))
+
+            grouped.forEach { (letter, groupApps) ->
+                item(key = "hdr_$letter") {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = scale.wp(14f), bottom = scale.wp(6f))
+                            .size(scale.wp(60f))
+                            .border(scale.wp(2f), theme.accent)
+                            .clickable { showJumpGrid = true },
+                        contentAlignment = Alignment.BottomStart,
+                    ) {
                         Text(
-                            text = app.label.lowercase(Locale.getDefault()),
-                            color = theme.foreground,
+                            text = letter,
+                            color = theme.accent,
                             fontFamily = SelawikSemilight,
-                            fontSize = scale.fontMediumLarge,
-                            fontWeight = FontWeight.Light,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            fontSize = scale.fontLarge,
+                            modifier = Modifier.padding(start = scale.wp(9f), bottom = scale.wp(6f)),
                         )
                     }
                 }
+                items(groupApps, key = { it.packageName }) { app ->
+                    WpTiltContainer(
+                        slowMoFactor = slowMoFactor,
+                        onTap = { onLaunchApp(app) },
+                        onLongPress = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onPinApp(app)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = scale.wp(8f)),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(scale.wp(56f))
+                                    .background(theme.accent),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = app.label.take(1).uppercase(Locale.getDefault()),
+                                    color = Color.White,
+                                    fontFamily = SelawikLight,
+                                    fontSize = scale.fontLarge,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(scale.wp(16f)))
+                            Text(
+                                text = app.label.lowercase(Locale.getDefault()),
+                                color = theme.foreground,
+                                fontFamily = SelawikSemilight,
+                                fontSize = scale.fontMediumLarge,
+                                fontWeight = FontWeight.Light,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                Spacer(modifier = Modifier.height(scale.scrollBottomPadding))
             }
         }
-        item {
-            Spacer(modifier = Modifier.height(scale.scrollBottomPadding))
+
+        if (showJumpGrid) {
+            val allKeys = remember { listOf("#") + ('a'..'z').map { it.toString() } }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.96f))
+                    .clickable { showJumpGrid = false }
+                    .padding(horizontal = scale.marginOuter, vertical = scale.wp(24f)),
+                verticalArrangement = Arrangement.spacedBy(scale.wp(10f)),
+            ) {
+                allKeys.chunked(4).forEach { rowKeys ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(scale.wp(10f)),
+                    ) {
+                        rowKeys.forEach { key ->
+                            val hasApps = headerIndices.containsKey(key)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(scale.wp(68f))
+                                    .background(if (hasApps) theme.accent else Color(0xFF1A1A1A))
+                                    .clickable(enabled = hasApps) {
+                                        showJumpGrid = false
+                                        val target = headerIndices[key] ?: return@clickable
+                                        scope.launch { listState.scrollToItem(target) }
+                                    }
+                                    .padding(start = scale.wp(10f), bottom = scale.wp(8f)),
+                                contentAlignment = Alignment.BottomStart,
+                            ) {
+                                Text(
+                                    text = key,
+                                    color = if (hasApps) Color.White else Color(0xFF555555),
+                                    fontFamily = SelawikSemilight,
+                                    fontSize = scale.fontLarge,
+                                )
+                            }
+                        }
+                        repeat(4 - rowKeys.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
         }
     }
 }

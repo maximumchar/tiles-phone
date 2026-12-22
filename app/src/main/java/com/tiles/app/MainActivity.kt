@@ -64,8 +64,8 @@ import com.tiles.design.wpDarkTheme
 import com.tiles.launcher.AllAppsScreen
 import com.tiles.launcher.InstalledAppEntry
 import com.tiles.launcher.StartScreen
+import com.tiles.launcher.TileStore
 import com.tiles.launcher.WpNavigationBar
-import com.tiles.launcher.defaultWp81Tiles
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -108,7 +108,9 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            var accent by remember { mutableStateOf(TileAccent.COBALT) }
+            val initialAccent = remember { TileStore.loadAccent(this@MainActivity) }
+            val initialTiles = remember { TileStore.loadTiles(this@MainActivity) }
+            var accent by remember { mutableStateOf(initialAccent) }
             var showGridOverlay by remember { mutableStateOf(false) }
             var slowMotion by remember { mutableStateOf(false) }
             var route by remember { mutableStateOf<ShellRoute>(initialRoute) }
@@ -121,16 +123,30 @@ class MainActivity : ComponentActivity() {
             }
             var launchRevision by remember { mutableIntStateOf(0) }
             var isReturningToStart by remember { mutableStateOf(false) }
+            var editingTileId by remember { mutableStateOf<String?>(null) }
+            var statusBanner by remember { mutableStateOf<String?>(null) }
             val pageExitProgress = remember { Animatable(0f) } // 0 = visible, 1 = swung away
             val scope = rememberCoroutineScope()
 
             val slowMoFactor = if (slowMotion) 4.0f else 1.0f
             val theme = remember(accent) { wpDarkTheme(accent.color) }
             val scale = rememberWpScale()
-            val tiles = remember { defaultWp81Tiles() }
+            var tiles by remember { mutableStateOf(initialTiles) }
             val density = LocalDensity.current.density
             val screenHeightPx = with(LocalDensity.current) {
                 LocalConfiguration.current.screenHeightDp.dp.toPx()
+            }
+
+            LaunchedEffect(statusBanner) {
+                if (statusBanner != null) {
+                    delay(1800)
+                    statusBanner = null
+                }
+            }
+
+            fun updateTiles(next: List<com.tiles.launcher.TileItem>) {
+                tiles = next
+                TileStore.saveTiles(this@MainActivity, next)
             }
 
             /**
@@ -160,7 +176,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            BackHandler(enabled = route != ShellRoute.Start) { navigateBackToStart() }
+            BackHandler(enabled = route != ShellRoute.Start || editingTileId != null) {
+                if (editingTileId != null) {
+                    editingTileId = null
+                } else {
+                    navigateBackToStart()
+                }
+            }
 
             CompositionLocalProvider(
                 LocalTileTheme provides theme,
@@ -193,6 +215,14 @@ class MainActivity : ComponentActivity() {
                                         tiles = tiles,
                                         slowMoFactor = slowMoFactor,
                                         launchRevision = launchRevision,
+                                        editingTileId = editingTileId,
+                                        onEditingTileChange = { editingTileId = it },
+                                        onResizeTile = { id -> updateTiles(TileStore.cycleTileSpan(tiles, id)) },
+                                        onMoveTileRow = { id, delta -> updateTiles(TileStore.moveTileRow(tiles, id, delta)) },
+                                        onUnpinTile = { id ->
+                                            updateTiles(TileStore.unpinTile(tiles, id))
+                                            editingTileId = null
+                                        },
                                         onTileLaunched = { tile ->
                                             when {
                                                 tile.androidPackage != null -> launchPackage(tile.androidPackage!!)
@@ -220,6 +250,15 @@ class MainActivity : ComponentActivity() {
                                             apps = installedApps,
                                             slowMoFactor = slowMoFactor,
                                             onLaunchApp = { launchPackage(it.packageName) },
+                                            onPinApp = { app ->
+                                                val (next, added) = TileStore.pinAppToStart(tiles, app)
+                                                if (added) {
+                                                    updateTiles(next)
+                                                    statusBanner = "pinned ${app.label.lowercase()} to start"
+                                                } else {
+                                                    statusBanner = "${app.label.lowercase()} is already pinned"
+                                                }
+                                            },
                                             onBack = { navigateBackToStart() },
                                         )
                                     }
@@ -234,11 +273,18 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         WpSettingsPivotScreen(
                                             selectedAccent = accent,
-                                            onSelectAccent = { accent = it },
+                                            onSelectAccent = {
+                                                accent = it
+                                                TileStore.saveAccent(this@MainActivity, it)
+                                            },
                                             showGridOverlay = showGridOverlay,
                                             onToggleGrid = { showGridOverlay = it },
                                             slowMotion = slowMotion,
                                             onToggleSlowMotion = { slowMotion = it },
+                                            onResetLayout = {
+                                                updateTiles(TileStore.resetTiles(this@MainActivity))
+                                                statusBanner = "start layout reset"
+                                            },
                                         )
                                     }
                                 }
@@ -265,6 +311,23 @@ class MainActivity : ComponentActivity() {
                                             onBack = { navigateBackToStart() },
                                         )
                                     }
+                                }
+                            }
+
+                            if (statusBanner != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = scale.wp(14f))
+                                        .background(theme.accent)
+                                        .padding(horizontal = scale.wp(18f), vertical = scale.wp(10f)),
+                                ) {
+                                    Text(
+                                        text = statusBanner ?: "",
+                                        color = Color.White,
+                                        fontFamily = SelawikRegular,
+                                        fontSize = scale.fontSmall,
+                                    )
                                 }
                             }
 
@@ -430,6 +493,7 @@ private fun WpSettingsPivotScreen(
     onToggleGrid: (Boolean) -> Unit,
     slowMotion: Boolean,
     onToggleSlowMotion: (Boolean) -> Unit,
+    onResetLayout: () -> Unit,
 ) {
     val theme = LocalTileTheme.current
     val scale = LocalWpScale.current
@@ -511,6 +575,21 @@ private fun WpSettingsPivotScreen(
                 fontFamily = SelawikLight,
                 fontSize = scale.fontNormal,
             )
+            Spacer(modifier = Modifier.height(scale.wp(20f)))
+            Box(
+                modifier = Modifier
+                    .border(scale.wp(2f), theme.foreground)
+                    .clickable { onResetLayout() }
+                    .padding(horizontal = scale.wp(16f), vertical = scale.wp(10f)),
+            ) {
+                Text(
+                    text = "reset start layout",
+                    color = theme.foreground,
+                    fontFamily = SelawikRegular,
+                    fontSize = scale.fontNormal,
+                )
+            }
+            Spacer(modifier = Modifier.height(scale.wp(24f)))
         } else {
             SectionTitle("TARGET DEVICE", color = theme.accent)
             Spacer(modifier = Modifier.height(scale.wp(8f)))

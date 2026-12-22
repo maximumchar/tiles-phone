@@ -852,3 +852,45 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   4. When human provides top 5–10 daily apps, fork **Sideport (MIT)** (`HarlenPostill/Sidekit`) logic for Phase 5 recipes.
   5. When human reconnects CMF Phone 1 (`00120647Y003635`), do Layer A 120 Hz on-device feel test (NO unlock/root/flash!).
   6. *(End of Session 12)*
+
+### Session 13 — 2026-12-22 (SystemUI tint polish + Turnstile transition override + Phase 2 Start Edit Mode, Persistence & A–Z Jump Grid!)
+- **What was done:**
+  - **SystemUI tint & surface polish (`system-hooks/src/main/java/com/tiles/hooks/TilesXposedEntry.kt`):**
+    - Split background vs. icon tint remapping (`remapIconOrAccentColor` vs. `remapColorInt`) so dark-surface remapping never turns foreground icons black on Cobalt fills.
+    - Added `ImageView.setColorFilter(int, PorterDuff.Mode)` + exact Android 16 neutral tokens (`system_surface_dim_dark`, `system_surface_variant_dark`, `#272934`/`#2B2D38`/`#303341`/`#32343F` → `#141414`, `#434654`/`#444651` → `#222222`).
+    - Verified live in **`wp81-v5-qs.png`**: notification cards turned deep WP 8.1 `#141414`, volume track `#222222`, active QS tiles Cobalt `#0050EF` + white icons/labels/chevrons.
+  - **Global Turnstile update (`TilesXposedEntry.kt`):**
+    - Added `activity.overrideActivityTransition(OVERRIDE_TRANSITION_OPEN/CLOSE, 0, 0)` (API 34+) inside `hookGlobalTurnstileTransitions` to suppress Android 16's default horizontal slide (`wp81-ts-1.png` revealed the stock Shell slide fighting our `Turnstile3dAnimation`).
+  - **Phase 2 launcher features (`launcher/` + `app/`):**
+    - **Created `launcher/src/main/java/com/tiles/launcher/TileStore.kt`:** zero-dependency `SharedPreferences` + `org.json` persistence for Start tile layout AND accent color (`loadTiles`, `saveTiles`, `resetTiles`, `loadAccent`, `saveAccent`, `cycleTileSpan`, `moveTileRow`, `unpinTile`, `pinAppToStart`, `packCollisionFree`).
+    - **Upgraded `launcher/src/main/java/com/tiles/launcher/StartScreen.kt`:**
+      - **WP 8.1 Start tile edit mode:** long-press any tile → haptic feedback, other tiles shrink (`0.84f`) & dim (`0.40f`), selected tile gets `2.5dp` white border + sharp corner controls (`↑`/`↓` top-left row shift, `✕` top-right unpin, `⤢` bottom-right `SMALL → MEDIUM → WIDE` resize), bottom `done editing` pill, tap blank area or Back to exit.
+      - **WP 8.1 All Apps 4-column A–Z jump grid:** tap any letter header (`c`, `d`, `g`, `m`...) to open full-screen `#` + `a`–`z` grid (active letters in accent color, empty letters dimmed) and jump directly.
+      - **Long-press any app row in All Apps → Pin to Start** (with accent confirmation banner).
+    - **Upgraded `app/src/main/java/com/tiles/app/MainActivity.kt`:** wired `TileStore` persistence for layout + accent color, Back exits edit mode first, and added sharp **`reset start layout`** button inside `Settings → system`.
+  - **Verified LIVE on `Tiles_API_36_Root` (`emulator-5554`):**
+    - **`wp81-p2d-edit.png`:** clean edit mode (`↑`/`↓` top-left, `✕` top-right, `⤢` bottom-right, `done editing`).
+    - **`wp81-p2d-resized.png`:** tapped `⤢` → `photos` resized cleanly to `WIDE` (4×2) with collision-free auto-packing.
+    - **`wp81-p2d-persisted.png`:** force-stopped `com.tiles.app` and relaunched Home → `photos` stayed `WIDE` (`tiles_launcher_prefs.xml` persisted!).
+    - **`wp81-p2b-jumpgrid.png`:** crisp 4-column `#` + `a`–`z` jump grid (`c`, `d`, `g`, `m`, `p`, `s`, `y` highlighted in Cobalt `#0050EF`).
+- **What worked:**
+  - `TileStore` collision-free packing + `SharedPreferences` JSON persistence works instantaneously with zero extra dependencies.
+  - Edit mode, resize, A–Z jump grid, and pin-to-start all verified visually with zero crashes.
+  - Notification cards (`#141414`) and volume track (`#222222`) darkened cleanly in `SystemUI`.
+- **What failed / gotchas:**
+  - One-time compile error in `StartScreen.kt` (missing closing brace on outer `Box` wrapper) — fixed immediately.
+  - `wp81-p2-editmode.png` hit Vector's transient `"Module updated"` heads-up banner over `phone`; tested `photos` (`y=950`) cleanly.
+  - Notice `wp81-p2d-edit.png` shows the live-tile back text (`"camera roll"`) slightly close to top-left `↑`/`↓` buttons when `photos` happens to be flipped to its back face during edit — minor polish: force front face when `isSelectedEdit == true`.
+  - Volume speaker/music glyph icons on Cobalt fill stayed black in `wp81-v5-volume.png` (likely rendered via Compose `BlendModeColorFilter` / `PorterDuffColorFilter` in Android 16's new `VolumeDialog`); `notif_badge_vec` stayed `#B6C4FF` (`ColorFilter`). Avoid hot global `Paint` hooks inside SystemUI.
+- **What NOT to do:**
+  - **Do NOT** remap dark surface ints (`#11131C`/`#191B25`) inside `Drawable.setTint` — keep dark-surface remapping strictly on backgrounds.
+  - **Do NOT** unlock, root, or flash the real CMF Phone 1 (`00120647Y003635`) until ALL emulator checks pass, stock Nothing OS 4.1 restore package + off-device backup are verified, AND human explicitly approves.
+- **Current state:**
+  - Running emulator: `Tiles_API_36_Root` (`emulator-5554`), Magisk `31.0`, Vector `v2.2`, live WP 8.1 NavBar + Cobalt QS/volume + AMOLED Settings + Phase 2 Start Edit Mode + Persistence + A–Z Jump Grid.
+  - Real phone: `00120647Y003635` disconnected, bootloader **LOCKED** and untouched.
+- **Exact next steps:**
+  1. Minor Phase 2 polish: force front face on `StartTileCell` while `isSelectedEdit == true` (prevents live-tile back text sitting behind `↑`/`↓`), add **Start photo wallpaper with parallax**, and **drag-to-reorder**.
+  2. When human shares their **top 5–10 daily apps**, fork **Sideport (MIT)** (`HarlenPostill/Sidekit`) logic for Phase 5 recipes (`:ui-model`, `:interpreter`, `:recipes`, `:bridge`, `:a11y-engine`).
+  3. Investigate Android 16 `VolumeDialog` Compose icon color (`#FFFFFF` on Cobalt) + `Shell` remote transition hook for full global 3D Turnstile swing across third-party apps (replacing `overrideActivityTransition` where needed).
+  4. When human reconnects CMF Phone 1 (`00120647Y003635`), run Layer A 120 Hz on-device feel test (NO unlock/root/flash!).
+  5. *(End of Session 13)*

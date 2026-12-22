@@ -267,6 +267,7 @@ class TilesXposedEntry : IXposedHookLoadPackage {
         }
 
         // Catch drawables, tints, and window/panel backgrounds receiving resolved Monet hex ints.
+        // Keep dark-surface remapping strictly on BACKGROUNDS so foreground icons never turn black on Cobalt.
         runCatching {
             XposedHelpers.findAndHookMethod(
                 GradientDrawable::class.java,
@@ -309,7 +310,7 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val orig = param.args[0] as Int
-                        remapColorInt(orig, remapDarkSurfaces)?.let { param.args[0] = it }
+                        remapIconOrAccentColor(orig)?.let { param.args[0] = it }
                     }
                 },
             )
@@ -320,8 +321,20 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val csl = param.args[0] as? ColorStateList ?: return
-                        val defaultMapped = remapColorInt(csl.defaultColor, remapDarkSurfaces) ?: return
+                        val defaultMapped = remapIconOrAccentColor(csl.defaultColor) ?: return
                         param.args[0] = ColorStateList.valueOf(defaultMapped)
+                    }
+                },
+            )
+            XposedHelpers.findAndHookMethod(
+                ImageView::class.java,
+                "setColorFilter",
+                Int::class.javaPrimitiveType,
+                android.graphics.PorterDuff.Mode::class.java,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val orig = param.args[0] as Int
+                        remapIconOrAccentColor(orig)?.let { param.args[0] = it }
                     }
                 },
             )
@@ -367,11 +380,13 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                 listOf(
                     "system_background_dark" to Color.BLACK,
                     "system_surface_dark" to Color.BLACK,
+                    "system_surface_dim_dark" to Color.BLACK,
                     "system_surface_container_lowest_dark" to Color.BLACK,
                     "system_surface_container_low_dark" to Color.parseColor("#0D0D0D"),
                     "system_surface_container_dark" to Color.parseColor("#121212"),
-                    "system_surface_container_high_dark" to Color.parseColor("#1A1A1A"),
-                    "system_surface_container_highest_dark" to Color.parseColor("#222222"),
+                    "system_surface_container_high_dark" to Color.parseColor("#141414"),
+                    "system_surface_container_highest_dark" to Color.parseColor("#1C1C1C"),
+                    "system_surface_variant_dark" to Color.parseColor("#222222"),
                     "system_neutral1_900" to Color.BLACK,
                     "system_neutral1_800" to Color.parseColor("#141414"),
                 ),
@@ -392,6 +407,18 @@ class TilesXposedEntry : IXposedHookLoadPackage {
         }
     }
 
+    /**
+     * Remaps icon/accent tints without turning dark-surface icons pure black on Cobalt fills.
+     */
+    private fun remapIconOrAccentColor(color: Int): Int? {
+        return when (color) {
+            0xFFDCE1FF.toInt(), 0xFFB6C4FF.toInt(), 0xFFA6B4F7.toInt() -> WP81_COBALT
+            0xFF001550.toInt(), 0xFF002780.toInt(), 0xFF003AB3.toInt() -> Color.WHITE
+            0xFF11131C.toInt(), 0xFF191B25.toInt(), 0xFF1D1F29.toInt() -> Color.WHITE
+            else -> null
+        }
+    }
+
     private fun remapColorInt(color: Int, remapDarkSurfaces: Boolean): Int? {
         return when (color) {
             0xFFDCE1FF.toInt(), 0xFFB6C4FF.toInt(), 0xFFA6B4F7.toInt() -> WP81_COBALT
@@ -399,7 +426,9 @@ class TilesXposedEntry : IXposedHookLoadPackage {
             else -> if (remapDarkSurfaces) {
                 when (color) {
                     0xFF1D1F29.toInt(), 0xFF191B25.toInt(), 0xFF11131C.toInt(), 0xFF0C0E17.toInt() -> Color.BLACK
-                    0xFF373943.toInt(), 0xFF2E303A.toInt() -> 0xFF141414.toInt()
+                    0xFF272934.toInt(), 0xFF2B2D38.toInt(), 0xFF303341.toInt(),
+                    0xFF32343F.toInt(), 0xFF373943.toInt(), 0xFF2E303A.toInt() -> 0xFF141414.toInt()
+                    0xFF434654.toInt(), 0xFF444651.toInt() -> 0xFF222222.toInt()
                     else -> null
                 }
             } else {
@@ -691,6 +720,13 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val activity = param.thisObject as? Activity ?: return
                         if (activity.packageName == "com.tiles.app") return
+                        // Suppress Android's default horizontal slide so the 3D Turnstile swing reads cleanly.
+                        runCatching {
+                            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                                activity.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, 0, 0)
+                                activity.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
+                            }
+                        }
                         val decor = activity.window?.decorView ?: return
                         decor.startAnimation(
                             Turnstile3dAnimation(
