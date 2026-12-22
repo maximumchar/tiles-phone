@@ -25,4 +25,21 @@
     <color name="system_neutral1_800">#1F1F1F</color>
     <color name="system_neutral1_900">#0A0A0A</color>
     <color name="system_neutral1_1000">#000000</color>
+
+    <!-- Pure WP 8.1 dark AMOLED surfaces & solid Cobalt primary (kills pastel Material You!) -->
+    <color name="system_background_dark">#000000</color>
+    <color name="system_surface_dark">#000000</color>
+    <color name="system_surface_container_lowest_dark">#000000</color>
+    <color name="system_surface_container_low_dark">#0E0E0E</color>
+    <color name="system_surface_container_high_dark">#1A1A1A</color>
+    <color name="system_surface_container_highest_dark">#222222</color>
+
+    <color name="system_primary_dark">#0050EF</color>
+    <color name="system_on_primary_dark">#FFFFFF</color>
+    <color name="system_primary_container_dark">#0050EF</color>
+    <color name="system_on_primary_container_dark">#FFFFFF</color>
+    <color name="system_primary_fixed">#0050EF</color>
+    <color name="system_primary_fixed_dim">#0040C2</color>
+    <color name="system_on_primary_fixed">#FFFFFF</color>
+    <color name="system_on_primary_fixed_variant">#FFFFFF</color>
 </resources>

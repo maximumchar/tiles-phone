@@ -22,6 +22,7 @@ include(
     ":launcher",
     ":app",
     ":overlay-framework",
+    ":overlay-systemui",
     ":system-hooks"
     // Phase 3+ modules to add next:
     // ":ui-model", ":interpreter", ":recipes", ":bridge", ":a11y-engine", ":ime"

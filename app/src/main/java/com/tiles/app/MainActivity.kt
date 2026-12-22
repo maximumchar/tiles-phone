@@ -243,13 +243,27 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        WpNavigationBar(
-                            onBack = { navigateBackToStart() },
-                            onStart = { navigateBackToStart() },
-                            onSearch = {
-                                if (!isReturningToStart) route = ShellRoute.AllApps
-                            },
-                        )
+                        // Show in-app WP 8.1 nav bar only when Android gesture nav is active (mode == 2).
+                        // When Android 3-button nav (mode == 0) is active, avoid stacking two nav bars;
+                        // LSPosed :system-hooks styles the real SystemUI nav bar with the WP 8.1 Start emblem.
+                        val navMode = remember {
+                            runCatching {
+                                android.provider.Settings.Secure.getInt(
+                                    this@MainActivity.contentResolver,
+                                    "navigation_mode",
+                                    2,
+                                )
+                            }.getOrDefault(2)
+                        }
+                        if (navMode != 0) {
+                            WpNavigationBar(
+                                onBack = { navigateBackToStart() },
+                                onStart = { navigateBackToStart() },
+                                onSearch = {
+                                    if (!isReturningToStart) route = ShellRoute.AllApps
+                                },
+                            )
+                        }
                     }
                 }
             }

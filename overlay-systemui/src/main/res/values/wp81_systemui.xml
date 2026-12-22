@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Every resource name verified directly via aapt2 dump resources
+    from Android 16 SystemUIGoogle.apk on Tiles_API_36_Root (2026-12-22).
+-->
+<resources>
+    <!-- Sharp zero-radius WP 8.1 flat geometry in SystemUI -->
+    <dimen name="qs_corner_radius">0dp</dimen>
+    <dimen name="qs_footer_action_corner_radius">0dp</dimen>
+    <dimen name="notification_corner_radius">0dp</dimen>
+    <dimen name="notification_corner_radius_small">0dp</dimen>
+    <dimen name="notification_scrim_corner_radius">0dp</dimen>
+    <dimen name="notification_shadow_radius">0dp</dimen>
+    <dimen name="button_corner_radius">0dp</dimen>
+    <dimen name="borderless_button_radius">0dp</dimen>
+    <dimen name="bottom_sheet_corner_radius">0dp</dimen>
+    <dimen name="control_corner_radius">0dp</dimen>
+    <dimen name="control_popup_corner_radius">0dp</dimen>
+    <dimen name="controls_panel_corner_radius">0dp</dimen>
+    <dimen name="global_actions_corner_radius">0dp</dimen>
+    <dimen name="abc_control_corner_material">0dp</dimen>
+    <dimen name="abc_dialog_corner_radius_material">0dp</dimen>
+    <dimen name="design_snackbar_background_corner_radius">0dp</dimen>
+    <dimen name="cardview_default_radius">0dp</dimen>
+    <dimen name="biometric_dialog_corner_size">0dp</dimen>
+    <dimen name="biometric_prompt_content_corner_radius">0dp</dimen>
+    <dimen name="rounded_slider_background_rounded_corner">0dp</dimen>
+    <dimen name="rounded_slider_corner_radius">0dp</dimen>
+    <dimen name="rounded_slider_track_corner_radius">0dp</dimen>
+    <dimen name="volume_dialog_background_corner_radius">0dp</dimen>
+    <dimen name="volume_dialog_background_square_corner_radius">0dp</dimen>
+    <dimen name="volume_dialog_slider_corner_radius">0dp</dimen>
+    <dimen name="volume_dialog_ringer_drawer_button_icon_radius">0dp</dimen>
+    <dimen name="volume_dialog_ringer_selected_button_background_radius">0dp</dimen>
+
+    <!-- Kill Material ripple on QS tiles; pure AMOLED black shade & global actions -->
+    <color name="qs_tile_ripple_color">#00000000</color>
+    <color name="qs_dialog_btn_filled_background">#0050EF</color>
+    <color name="qs_dialog_btn_filled_large_background">#0050EF</color>
+    <color name="shade_panel_fallback">#000000</color>
+    <color name="shade_scrim_background_dark">#000000</color>
+    <color name="global_actions_grid_background">#000000</color>
+    <color name="global_actions_lite_background">#000000</color>
+    <color name="global_actions_lite_button_background">#1F1F1F</color>
+    <color name="volume_dialog_background_color">#141414</color>
+    <color name="volume_dialog_background_color_above_blur">#141414</color>
+
+    <!-- WP 8.1 Cobalt (#0050EF) dynamic color override inside SystemUI -->
+    <color name="material_dynamic_primary20">#002B8A</color>
+    <color name="material_dynamic_primary40">#0050EF</color>
+    <color name="material_dynamic_primary70">#4A82FF</color>
+    <color name="material_dynamic_primary80">#0050EF</color>
+    <color name="material_dynamic_primary90">#0050EF</color>
+    <color name="m3_sys_color_dark_primary">#0050EF</color>
+    <color name="m3_sys_color_dark_primary_container">#0050EF</color>
+    <color name="material_dynamic_neutral10">#000000</color>
+    <color name="material_dynamic_neutral20">#141414</color>
+    <color name="material_dynamic_neutral_variant20">#1F1F1F</color>
+    <color name="material_dynamic_neutral_variant30">#262626</color>
+</resources>

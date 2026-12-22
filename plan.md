@@ -17,13 +17,13 @@
 >   - **Current `maximumchar/tiles-phone` Gradle app** is NOT the final product — it is our **verified design/motion prototype + future preinstalled AOSP system app codebase** (Selawik OFL fonts + exact `ztOS` 3D motion constants already built & verified on emulator!).
 >   - **Why AOSP hasn't been cloned/compiled yet (HARDWARE LIMIT):** This MacBook Air M5 has **16 GB RAM, 67 GB free disk, macOS ARM64**. AOSP requires a **Linux x86_64 host** with **32–64 GB RAM** and **350–450+ GB free disk** (macOS host compilation is unsupported by Google).
 >   - **Bootloader/flash gate (UNCHANGED):** Stay on virtual device / emulator (**Cuttlefish** or **AVD built from our modified AOSP**) until the modified ROM works completely fine; ONLY then unlock/flash CMF Phone 1 (`00120647Y003635`, currently **LOCKED**) with explicit approval + off-device backup + verified stock restore!
-> - **Current Phase:** **Path 2 LIVE & VERIFIED on Rooted Android 16 Emulator (`Tiles_API_36_Root`)!**
->   - `Tiles_API_36_Root` (`userdebug`, `uid=0`, `1080×2400 @ 420 dpi`, 4 cores, 4 GB RAM, verity disabled, `/system` & `/product` RW overlayfs) is running live on this Mac!
->   - **System-wide Selawik font LIVE** — verified visually in `r16-rro-settings.png` & `r16-rro-qs.png` (Settings, Quick Settings, clock, notifications ALL render in real WP 8.1 Selawik!).
->   - **Real RRO `/product/overlay/TilesWP81/TilesWP81.apk` `STATE_ENABLED`** — **15/15 IDMAP entries mapped** on `/system/framework/framework-res.apk` (`0dp` corners, `180/250/380 ms` timings, Cobalt `#0050EF`, AMOLED black neutrals).
->   - **Tiles Launcher** cold-launched in **`1.35s`** on `Tiles_API_36_Root`!
->   - **Next milestone:** Root `Tiles_API_36_Root` with **Magisk + Zygisk + LSPosed** (via `rootAVD`), enable **`:system-hooks`**, turn on **3-button nav**, and watch **`SystemUI` QS tiles flatten to sharp `0dp` rectangles, NavBar swap to the WP 8.1 Start emblem, and every Android app swing in with 3D Turnstile transitions!**
->   - CMF Phone 1 (`00120647Y003635`) remains safely **LOCKED** & untouched until emulator passes completely & human approves.
+> - **Current Phase:** **Path 2 LIVE on Rooted Android 16 Emulator (`Tiles_API_36_Root`) — BOTH RROs + Selawik + Default HOME Active!**
+>   - **`com.tiles.overlay.framework`** (`/product/overlay/TilesWP81/TilesWP81.apk`) — `STATE_ENABLED`, `0dp` corners, `180/250/380 ms` timings, AMOLED black surfaces, Cobalt `#0050EF` primary tokens.
+>   - **`com.tiles.overlay.systemui`** (`/product/overlay/TilesSystemUI/TilesSystemUI.apk`) — `STATE_ENABLED`, **23+ IDMAP entries verified live** from `SystemUIGoogle.apk`! Quick Settings tiles, brightness slider, notifications, and volume slider fill are **razor-sharp `0dp` WP 8.1 rectangles on AMOLED `#000000` in Selawik**!
+>   - **System-wide `Selawik` font LIVE** across Settings, Quick Settings, clock, notifications.
+>   - **`Tiles` (`com.tiles.app`) is DEFAULT `HOME`** on `Tiles_API_36_Root`; auto-hides its duplicate in-app nav bar when Android 3-button nav (`navigation_mode == 0`) is enabled!
+>   - **Next milestone:** Install **Magisk + Zygisk + LSPosed** on `Tiles_API_36_Root` (via `rootAVD`), enable **`:system-hooks`** to swap the real NavBar Home button to the WP 8.1 Start emblem + kill remaining pill shapes in Volume/Notifications + enable **global 3D Turnstile transitions across stock apps**, AND properly apply Cobalt Monet JSON via escaped quotes!
+>   - CMF Phone 1 (`00120647Y003635`) stays safely **LOCKED** & untouched until emulator passes completely & human approves.
 > - **Private GitHub Repo:** **`https://github.com/maximumchar/tiles-phone`** (`git@github.com:maximumchar/tiles-phone.git`, account `maximumchar`, SSH auth configured via `gh` CLI).
 > - **UPDATED HUMAN DIRECTION (2026-12-21):**
 >   - **Target:** **Pure Windows Phone 8.1 (Nokia Lumia)** full replica — **#1 priority is animations** (match `ztOS` quality!).
@@ -725,3 +725,38 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   3. Set `Tiles` (`com.tiles.app`) as default Home app on `Tiles_API_36_Root` and start building **Start tile edit mode + persistence + photo parallax + Sideport (MIT) fork**.
   4. Force persistent Dark Mode (`settings put secure ui_night_mode 2`) & replace `RobotoFlex-Regular.ttf` / bold weights cleanly if needed.
   5. *(End of Session 9)*
+
+### Session 10 — 2026-12-22 (`:overlay-systemui` live — sharp `0dp` QS tiles, brightness bar & volume fill + Default HOME!)
+- **What was done:**
+  - Pulled real **`SystemUIGoogle.apk`** (`42 MB`) from `Tiles_API_36_Root` and dumped its resource table via `aapt2` (zero invented names!).
+  - Confirmed exact Android 16 `NavigationBarView` class name inside DEX: **`com.android.systemui.navigationbar.views.NavigationBarView`** (already matches `:system-hooks`!).
+  - Created & compiled **`:overlay-systemui`** (`overlay-systemui/src/main/res/values/wp81_systemui.xml`, `12.7 KB` APK) targeting `com.android.systemui` (`qs_corner_radius`, `qs_footer_action_corner_radius`, `notification_corner_radius*`, `rounded_slider_*`, `volume_dialog_*`, `qs_tile_ripple_color`, `shade_panel_fallback`, `global_actions_*`, `m3_sys_color_dark_primary*`, `material_dynamic_*`).
+  - Expanded **`:overlay-framework`** with verified Android 16 `system_background_dark`, `system_surface_*_dark`, `system_primary_*`, `system_on_primary_*` tokens (`#000000` AMOLED + `#0050EF` Cobalt + `#FFFFFF` text).
+  - Pushed both APKs to `/product/overlay/TilesWP81/` and `/product/overlay/TilesSystemUI/`, enabled persistent Dark Mode (`settings put secure ui_night_mode 2`), switched to 3-button nav (`navigation_mode = 0`), and set **`com.tiles.app/.MainActivity` as real system DEFAULT `HOME`**.
+  - Updated `app/src/main/java/com/tiles/app/MainActivity.kt` to hide our duplicate in-app `WpNavigationBar` when Android 3-button nav (`navigation_mode == 0`) is active. Rebuilt (`14s`), reinstalled, and verified visually!
+- **What worked:**
+  - **`r16-flat-qs.png` / `r16-cobalt-qs.png` — MASSIVE VISUAL WIN:** Android 16 Quick Settings tiles (`Internet`, `Bluetooth`, `Flashlight`, `Modes`, `Alarm`, `Airplane mode`, `Device controls`, `Wallet`), brightness bar, and expanded notifications (`Set a screen lock`) ALL turned into **razor-sharp `0dp` WP 8.1 rectangles on pure AMOLED `#000000` in Selawik**!
+  - **`r16-flat-volume.png`:** Volume slider progress bar turned sharp `0dp`!
+  - Both `[x] com.tiles.overlay.framework` and `[x] com.tiles.overlay.systemui` show `STATE_ENABLED` with full IDMAPs.
+  - `com.tiles.app/.MainActivity` confirmed as system DEFAULT `HOME`, and duplicate bottom nav bar cleanly eliminated!
+- **What failed / gotchas:**
+  - `adb shell settings put secure theme_customization_overlay_packages '{"..."}'` printed `Bad arguments` because `adb shell` strips inner quotes — escape JSON or write via a small shell script / double-quoted escaped string next turn!
+  - Active QS tiles (`Internet`, `Bluetooth`) stayed pastel blue because Android 16's runtime Monet palette (`theme_customization_overlay_packages` + WallpaperColors) overrides static `system_accent1_*` colors — needs the escaped Monet `preset` JSON or `:system-hooks` LSPosed hook.
+  - Outer volume dialog shell & collapsed silent notification card still have rounded corners from Android 16's Compose/Material shapes — LSPosed `:system-hooks` (`GradientDrawable` + view hook) handles those next!
+  - Power menu long-press (`input keyevent --longpress 26`) didn't trigger GlobalActions on the emulator (likely assistant/keyguard mapping).
+- **What NOT to do:**
+  - **Do NOT** pass raw unescaped JSON quotes directly to `adb shell settings put ...` — escape them or send via `adb shell "settings put ... '{\"k\":\"v\"}'"`.
+  - **Do NOT** render two nav bars when `navigation_mode == 0` (already guarded in `MainActivity.kt`).
+  - **Do NOT** touch the real CMF Phone 1 (`00120647Y003635`) until the full rooted emulator stack passes AND human explicitly approves.
+- **Current state:**
+  - Emulator `Tiles_API_36_Root` (`emulator-5554`): `userdebug` root, **Selawik font LIVE**, **both RROs `STATE_ENABLED`**, **Dark Mode persistent**, **3-button nav active**, **`Tiles` is DEFAULT `HOME`**.
+  - Repo: `https://github.com/maximumchar/tiles-phone` (private, `main` pushed).
+  - Real phone: `00120647Y003635` untouched, bootloader LOCKED.
+- **Exact next steps:**
+  1. Fix escaped `theme_customization_overlay_packages` command (Cobalt `#0050EF`, `VIBRANT` preset) & verify QS tiles flip from pastel blue to **electric Cobalt `#0050EF`**.
+  2. Install **Magisk + Zygisk + LSPosed** on `Tiles_API_36_Root` (via `rootAVD`), install & enable **`:system-hooks`**, verify:
+     - **WP 8.1 perspective four-pane Start emblem** inside the REAL Android 16 3-button NavBar!
+     - Remaining pill shapes flattened (volume dialog, silent notif card, Settings cards)!
+     - Global 3D Turnstile swing across stock apps!
+  3. Build **Start tile edit mode** (long-press, resize S/M/W, unpin, drag-reorder), persistence, and photo parallax inside `:launcher`.
+  4. *(End of Session 10)*
