@@ -552,7 +552,6 @@ private fun StartTileCell(
     val angle = flipAnim.value
     // Force front face while editing so live-tile back text never collides with corner controls.
     val showBack = angle > 90f && !isSelectedEdit
-    val useParallaxFace = parallaxImage != null
 
     WpTiltContainer(
         slowMoFactor = slowMoFactor,
@@ -572,7 +571,7 @@ private fun StartTileCell(
                 }
                 .clipToBounds()
                 .then(
-                    if (useParallaxFace && parallaxImage != null) {
+                    if (parallaxImage != null) {
                         Modifier.drawBehind {
                             // True WP 8.1 Start photo parallax (0.52x scroll depth, viewport-locked!)
                             val drawW = viewportWidthPx.roundToInt().coerceAtLeast(1)

@@ -929,3 +929,37 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   3. Build WP 8.1 Lock Screen / Live Glance & Action Center refinement + investigate Android 16 `VolumeDialog` Compose icon tint (`#FFFFFF` on Cobalt) & Shell remote transition hook for 3D Turnstile on third-party app launches.
   4. When human reconnects CMF Phone 1 (`00120647Y003635`), run Layer A 120 Hz on-device feel test (NO unlock/root/flash!).
   5. *(End of Session 14)*
+
+### Session 15 — 2026-12-22 (Removed fake launcher Action Center + Native Android 16 Control Center → WP 8.1 4-across icon-only Action Center!)
+- **What was done:**
+  - **Removed fake Action Center UI from `Tiles` launcher (`app/src/main/java/com/tiles/app/MainActivity.kt` + `AndroidManifest.xml`):**
+    - Removed `WpCompactHeader` (`TILES PREVIEW` + `action center ▾` strip), `ActionCenterPreviewScreen`, and `ShellRoute.ActionCenter` completely so the Start screen sits cleanly edge-to-edge right under the real Android status bar.
+    - Added `<uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />` and wired `StartScreen`'s swipe-down callback to `expandNativeControlCenter()` (`StatusBarManager.expandNotificationsPanel()`).
+    - Cleaned up the harmless redundant `useParallaxFace` / `parallaxImage != null` Kotlin warning in `StartScreen.kt`.
+  - **Transformed native Android 16 Control Center (`SystemUIGoogle`) into WP 8.1 Action Center:**
+    - Verified exact Android 16 `SystemUIGoogle.apk` QS grid resources via `aapt2` (`quick_qs_panel_max_rows`, `quick_qs_panel_max_tiles`, `quick_settings_num_columns`, `quick_settings_infinite_grid_num_columns`, `qs_tile_height`, `qs_tile_margin_horizontal/vertical`, `qs_tile_padding`).
+    - Updated **`overlay-systemui/src/main/res/values/wp81_systemui.xml`** (`quick_qs_panel_max_rows=1`, `quick_qs_panel_max_tiles=4`, `quick_settings_num_columns=4`, `quick_settings_infinite_grid_num_columns=4`, `qs_tile_height=64dp`, `qs_tile_margin_*=6dp`, `qs_tile_padding=8dp`).
+    - Verified exact classes/fields in `SystemUIGoogle.apk` `classes2.dex` (`DefaultLargeTilesRepositoryImpl.defaultLargeTiles` and `QSTileViewImpl.{colorActive,colorInactive,colorUnavailable,colorLabelActive,colorLabelInactive,labelContainer,sideView,chevronView,icon}`).
+    - Added **`hookSystemUiCompactWp81ActionCenter`** + **`applyWp81QsTileStyle`** in **`system-hooks/src/main/java/com/tiles/hooks/TilesXposedEntry.kt`**: clears `defaultLargeTiles` for Compose QS AND converts `QSTileViewImpl` into **pure centered icon-only WP 8.1 squares** (hides `labelContainer`, `sideView`, `chevronView`; sets `colorActive=#0050EF`, `colorInactive=#222222`, `colorUnavailable=#121212`, `gravity=CENTER`).
+    - Updated `/data/adb/modules/tiles_wp81_rro/system/product/overlay/TilesSystemUI/TilesSystemUI.apk`, regenerated IDMAP via `cmd overlay disable/enable --user 0 com.tiles.overlay.systemui`, and repacked local gitignored `system-mod/tiles-wp81-rro-v1.zip`.
+  - **Verified LIVE on `Tiles_API_36_Root` (`emulator-5554`):**
+    - **`wp81-ac-home.png`:** clean edge-to-edge WP 8.1 Start screen (NO fake `TILES PREVIEW` or `action center ▾` bar!), glass-cutout photo parallax + native WP 8.1 `← | ⊞ | 🔍` NavBar.
+    - **`wp81-ac-final2.png`:** **authentic WP 8.1 Action Center inside real Android 16 SystemUI** — 4 razor-sharp centered icon-only squares across 1 single row (**`Wi-Fi` `#0050EF` | `Bluetooth` `#0050EF` | `Flashlight` `#222222` | `Modes` `#222222`**), zero truncated labels, zero chevrons, sharp `#141414` notifications, sharp `Manage` / `Clear all`, pure `#000000` WP 8.1 NavBar!
+- **What worked:**
+  - `cmd overlay disable/enable` cleanly regenerated IDMAP for the updated `TilesSystemUI.apk` without even needing a full emulator reboot!
+  - `QSTileViewImpl` hook eliminated `"Fl.."` truncation and cramped chevrons on the first build.
+  - Note on Android version: our emulator + CMF Phone 1 Nothing OS 4.1 are **Android 16 (API 36)** (Android 17 `DefaultLargeTilesRepositoryImpl` resizable QS tiles already exist in A16's `classes2.dex` too, so the hook works across both legacy View QS and newer Compose QS!).
+- **What failed / gotchas:**
+  - Replacing `TilesSystemUI.apk` inside Magisk module alone did NOT refresh `/data/resource-cache/...idmap` until `cmd overlay disable/enable` was run.
+  - On `Tiles` Start screen, `input swipe 540 1100 540 1650` was consumed by `verticalScroll` (`detectVerticalDragGestures` fires when already at `scrollState.value == 0` with top-edge pull; native top-status-bar swipe always opens the real shade reliably).
+- **What NOT to do:**
+  - **Do NOT** re-add a fake in-launcher Action Center button/screen — use the real native SystemUI Action Center.
+  - **Do NOT** unlock, root, or flash the real CMF Phone 1 (`00120647Y003635`) until ALL emulator checks pass, stock Nothing OS 4.1 restore package + off-device backup are verified, AND human explicitly approves.
+- **Current state:**
+  - Running emulator: `Tiles_API_36_Root` (`emulator-5554`), Magisk `31.0`, Vector `v2.2`, live WP 8.1 NavBar (`←`/`⊞`/`🔍`), **4-across icon-only native WP 8.1 Action Center**, Cobalt volume slider, AMOLED sharp Settings, edge-to-edge Start screen with edit mode + drag-to-reorder + persistence + photo parallax + A–Z jump grid!
+  - Real phone: `00120647Y003635` disconnected, bootloader **LOCKED** and untouched.
+- **Exact next steps:**
+  1. When human shares their **top 5–10 daily apps**, fork **Sideport (MIT)** (`HarlenPostill/Sidekit`) logic for Phase 5 WP 8.1 app re-rendering (`:ui-model`, `:interpreter`, `:recipes`, `:bridge`, `:a11y-engine`).
+  2. Polish remaining small details if wanted: Volume dialog Compose icon tint (`#FFFFFF` on Cobalt), notification circular badge tint (`#B6C4FF` → `#0050EF`), WP 8.1 Lock Screen / Glance styling, and global `WindowManager/Shell` remote transition hook for 3D Turnstile on third-party app launches.
+  3. When human reconnects CMF Phone 1 (`00120647Y003635`), run Layer A 120 Hz on-device feel test (NO unlock/root/flash!).
+  4. *(End of Session 15)*

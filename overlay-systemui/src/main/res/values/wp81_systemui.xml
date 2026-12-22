@@ -4,6 +4,16 @@
     from Android 16 SystemUIGoogle.apk on Tiles_API_36_Root (2026-12-22).
 -->
 <resources>
+    <!-- WP 8.1 Action Center compact 4-across single-row Quick Settings layout -->
+    <integer name="quick_qs_panel_max_rows">1</integer>
+    <integer name="quick_qs_panel_max_tiles">4</integer>
+    <integer name="quick_settings_num_columns">4</integer>
+    <integer name="quick_settings_infinite_grid_num_columns">4</integer>
+    <dimen name="qs_tile_height">64dp</dimen>
+    <dimen name="qs_tile_margin_horizontal">6dp</dimen>
+    <dimen name="qs_tile_margin_vertical">6dp</dimen>
+    <dimen name="qs_tile_padding">8dp</dimen>
+
     <!-- Sharp zero-radius WP 8.1 flat geometry in SystemUI -->
     <dimen name="qs_corner_radius">0dp</dimen>
     <dimen name="qs_footer_action_corner_radius">0dp</dimen>

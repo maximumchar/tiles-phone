@@ -77,7 +77,6 @@ sealed interface ShellRoute {
     data object Start : ShellRoute
     data object AllApps : ShellRoute
     data object Settings : ShellRoute
-    data object ActionCenter : ShellRoute
     data class DemoPage(val name: String) : ShellRoute
 }
 
@@ -218,14 +217,6 @@ class MainActivity : ComponentActivity() {
                         .windowInsetsPadding(WindowInsets.navigationBars),
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        WpCompactHeader(
-                            showGridOverlay = showGridOverlay,
-                            slowMotion = slowMotion,
-                            onOpenActionCenter = {
-                                if (!isReturningToStart) route = ShellRoute.ActionCenter
-                            },
-                        )
-
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -260,7 +251,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         },
                                         onOpenAllApps = { route = ShellRoute.AllApps },
-                                        onOpenActionCenter = { route = ShellRoute.ActionCenter },
+                                        onOpenActionCenter = { expandNativeControlCenter() },
                                     )
                                 }
 
@@ -328,15 +319,6 @@ class MainActivity : ComponentActivity() {
                                             },
                                         )
                                     }
-                                }
-
-                                ShellRoute.ActionCenter -> {
-                                    ActionCenterPreviewScreen(
-                                        slowMoFactor = slowMoFactor,
-                                        exitProgress = pageExitProgress.value,
-                                        onOpenSettings = { route = ShellRoute.Settings },
-                                        onDismiss = { navigateBackToStart() },
-                                    )
                                 }
 
                                 is ShellRoute.DemoPage -> {
@@ -426,41 +408,13 @@ class MainActivity : ComponentActivity() {
             startActivity(intent)
         }
     }
-}
 
-@Composable
-private fun WpCompactHeader(
-    showGridOverlay: Boolean,
-    slowMotion: Boolean,
-    onOpenActionCenter: () -> Unit,
-) {
-    val theme = LocalTileTheme.current
-    val scale = LocalWpScale.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(scale.wp(34f))
-            .clickable { onOpenActionCenter() }
-            .padding(horizontal = scale.wp(12f)),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = buildString {
-                append("TILES PREVIEW")
-                if (slowMotion) append("  •  0.25x MOTION")
-                if (showGridOverlay) append("  •  GRID")
-            },
-            color = theme.subtle,
-            fontFamily = SelawikRegular,
-            fontSize = scale.wpSp(14f),
-        )
-        Text(
-            text = "action center ▾",
-            color = theme.subtle,
-            fontFamily = SelawikRegular,
-            fontSize = scale.wpSp(14f),
-        )
+    private fun expandNativeControlCenter() {
+        runCatching {
+            val statusBarService = getSystemService("statusbar") ?: return
+            val cls = Class.forName("android.app.StatusBarManager")
+            cls.getMethod("expandNotificationsPanel").invoke(statusBarService)
+        }
     }
 }
 
@@ -766,92 +720,6 @@ private fun DemoTurnstileScreen(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ActionCenterPreviewScreen(
-    slowMoFactor: Float,
-    exitProgress: Float,
-    onOpenSettings: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val theme = LocalTileTheme.current
-    val scale = LocalWpScale.current
-    val shadeAnim = remember { Animatable(0f) }
-
-    LaunchedEffect(Unit) {
-        shadeAnim.animateTo(
-            1f,
-            tween((WpMotion.SHADE_MS * slowMoFactor).toInt().coerceAtLeast(120)) { WpMotion.wpLog(it, 6f) },
-        )
-    }
-
-    val vis = (shadeAnim.value * (1f - WpMotion.expEaseIn(exitProgress))).coerceIn(0f, 1f)
-    val quickActions = listOf("wi-fi", "bluetooth", "rotate", "all settings")
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF141414))
-            .graphicsLayer {
-                translationY = -220f * (1f - vis)
-                alpha = vis
-            }
-            .padding(horizontal = scale.wp(12f), vertical = scale.wp(16f)),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(scale.wp(8f)),
-        ) {
-            quickActions.forEach { label ->
-                WpTiltContainer(
-                    slowMoFactor = slowMoFactor,
-                    onTap = { if (label == "all settings") onOpenSettings() },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(scale.wp(86f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(if (label == "wi-fi" || label == "bluetooth") theme.accent else Color(0xFF2B2B2B))
-                            .padding(scale.wp(8f)),
-                    ) {
-                        Text(
-                            text = label,
-                            color = Color.White,
-                            fontFamily = SelawikRegular,
-                            fontSize = scale.wpSp(14f),
-                            modifier = Modifier.align(Alignment.BottomStart),
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(scale.wp(28f)))
-        Text(
-            text = "No notifications",
-            color = theme.subtle,
-            fontFamily = SelawikSemilight,
-            fontSize = scale.fontMediumLarge,
-            modifier = Modifier.padding(horizontal = scale.wp(8f)),
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(scale.wp(52f))
-                .clickable { onDismiss() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "⌃  close action center",
-                color = theme.accent,
-                fontFamily = SelawikRegular,
-                fontSize = scale.fontNormal,
-            )
         }
     }
 }

@@ -45,6 +45,7 @@ class TilesXposedEntry : IXposedHookLoadPackage {
                 XposedBridge.log("$TAG: attached to com.android.systemui")
                 hookZeroRadiusChrome(lpparam, "SystemUI")
                 hookWp81Colors("SystemUI", remapDarkSurfaces = true)
+                hookSystemUiCompactWp81ActionCenter(lpparam)
                 hookSystemUiWp81NavBar(lpparam)
             }
             "com.google.android.apps.nexuslauncher" -> {
@@ -575,6 +576,108 @@ class TilesXposedEntry : IXposedHookLoadPackage {
         btn.setImageDrawable(drawable)
         btn.background = null
         btn.isLongClickable = longClickable
+    }
+
+    /**
+     * Converts Android 16's default 2-wide Quick Settings tiles into compact 1x1 squares
+     * so the top row renders as 4 WP 8.1 Action Center quick actions across.
+     * Verified directly against SystemUIGoogle.apk classes2.dex.
+     */
+    private fun hookSystemUiCompactWp81ActionCenter(lpparam: XC_LoadPackage.LoadPackageParam) {
+        runCatching {
+            val cls = XposedHelpers.findClassIfExists(
+                "com.android.systemui.qs.panels.data.repository.DefaultLargeTilesRepositoryImpl",
+                lpparam.classLoader,
+            )
+            if (cls != null) {
+                XposedBridge.hookAllConstructors(
+                    cls,
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            runCatching {
+                                XposedHelpers.setObjectField(
+                                    param.thisObject,
+                                    "defaultLargeTiles",
+                                    java.util.Collections.emptySet<Any>(),
+                                )
+                            }
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG: WP 8.1 compact 4-across Action Center hook active in SystemUI")
+            } else {
+                XposedBridge.log("$TAG: DefaultLargeTilesRepositoryImpl not found (using RRO columns only)")
+            }
+        }.onFailure {
+            XposedBridge.log("$TAG: Compact Action Center hook skipped: ${it.message}")
+        }
+
+        // Convert legacy View-based Quick Settings tiles (QSTileViewImpl) into pure centered
+        // icon-only WP 8.1 Action Center squares (zero truncated "Fl.." labels or cramped chevrons).
+        runCatching {
+            val tileCls = XposedHelpers.findClassIfExists(
+                "com.android.systemui.qs.tileimpl.QSTileViewImpl",
+                lpparam.classLoader,
+            )
+            if (tileCls != null) {
+                XposedBridge.hookAllConstructors(
+                    tileCls,
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            applyWp81QsTileStyle(param.thisObject)
+                        }
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    tileCls,
+                    "handleStateChanged",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            applyWp81QsTileStyle(param.thisObject)
+                        }
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    tileCls,
+                    "onConfigurationChanged",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            applyWp81QsTileStyle(param.thisObject)
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG: WP 8.1 icon-only QSTileViewImpl hook active in SystemUI")
+            }
+        }.onFailure {
+            XposedBridge.log("$TAG: QSTileViewImpl hook skipped: ${it.message}")
+        }
+    }
+
+    private fun applyWp81QsTileStyle(tileObj: Any) {
+        runCatching {
+            XposedHelpers.setIntField(tileObj, "colorActive", WP81_COBALT)
+            XposedHelpers.setIntField(tileObj, "colorInactive", 0xFF222222.toInt())
+            XposedHelpers.setIntField(tileObj, "colorUnavailable", 0xFF121212.toInt())
+            XposedHelpers.setIntField(tileObj, "colorLabelActive", Color.WHITE)
+            XposedHelpers.setIntField(tileObj, "colorLabelInactive", Color.WHITE)
+
+            (XposedHelpers.getObjectField(tileObj, "labelContainer") as? View)?.visibility = View.GONE
+            (XposedHelpers.getObjectField(tileObj, "sideView") as? View)?.visibility = View.GONE
+            (XposedHelpers.getObjectField(tileObj, "chevronView") as? View)?.visibility = View.GONE
+
+            if (tileObj is android.widget.LinearLayout) {
+                tileObj.gravity = android.view.Gravity.CENTER
+                tileObj.setPadding(0, 0, 0, 0)
+            }
+            val icon = XposedHelpers.getObjectField(tileObj, "icon") as? View
+            val lp = icon?.layoutParams
+            if (lp is android.widget.LinearLayout.LayoutParams) {
+                lp.marginStart = 0
+                lp.marginEnd = 0
+                lp.gravity = android.view.Gravity.CENTER
+                icon.layoutParams = lp
+            }
+        }
     }
 
     /**
