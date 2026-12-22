@@ -1032,3 +1032,35 @@ Summary in `docs/ORIGINAL_PLAN.md` §§10–11. Top risks: banking/UPI apps dete
   3. On emulator: finish **Volume dialog white speaker/music icons**, **settled single-line WP 8.1 Lock Screen / Glance**, and **`DefaultTransitionHandler` global 3D Turnstile**.
   4. When human shares top 5–10 daily apps, fork **Sideport (MIT)** (`HarlenPostill/Sidekit`) for Phase 5 recipes.
   5. *(End of Session 17)*
+
+### Session 18 — 2026-12-22 (Verified Digital Wellbeing Top Apps + MIT Sidekit cloned + Real-App Start Tiles wired!)
+- **What was done:**
+  - Human confirmed real CMF Phone 1 120 Hz feel: ***"it feels amazingly smooth."***
+  - Read real installed packages & Digital Wellbeing usage stats (`dumpsys usagestats`, **read-only**) from `00120647Y003635`:
+    - #1 **`com.whatsapp`** (`166h 53m`), #2 **`com.instagram.android`** (`111h 11m`), #3 **`app.morphe.android.youtube`** (`62h 19m` — **Morphe YouTube**, NOT stock YouTube!), #4 **`com.android.chrome`** (`42h 36m`), #5 **`com.reddit.frontpage`** (`37h 07m`), #6 **`com.google.android.dialer`** (`24h 11m`), #7 **`com.google.android.deskclock`** (`14h 24m`), #8 **`com.google.android.apps.maps`** (`12h 56m`), #9 **`com.google.android.gm`** (`11h 14m`), #10 **`com.snapchat.android`** (`10h 31m`), plus GPay (`6h 18m`), Photos (`6h 04m`), Nothing Camera (`4h 39m`), Threads (`4h 32m`), Drive (`4h 17m`), Messages, Spotify, Keep Notes, Play Store, Calculator.
+  - Shallow-cloned **`https://github.com/HarlenPostill/Sidekit`** (**MIT**, `6.5 MB`) into gitignored `upstream/Sidekit/` and inspected all 20 clean Sideport files (`Sideport.kt`, `PortedApps.kt`, `SideportService.kt`, `Interpreter.kt`, `RecipeJson.kt`, `Bridge.kt`, `OverlayHost.kt`, `ProjectionController.kt`, etc.).
+  - Saved MIT license notice to **`docs/SIDEKIT_MIT_LICENSE.txt`** and full prioritized app/recipe table to **`docs/TOP_APPS_RECIPES.md`**.
+  - Updated **`launcher/src/main/java/com/tiles/launcher/TileModel.kt`** so **all 18 Start tiles map directly to the user's real verified package IDs** (Phone, WhatsApp, Chrome, Gmail, Nothing Camera, Clock, Morphe YouTube, Instagram, Photos, Spotify, Maps, Play Store, Keep Notes, Calculator, Drive, Messages, Snapchat, Reddit — with Settings kept built-in).
+  - Updated **`app/src/main/java/com/tiles/app/MainActivity.kt`**: `launchPackage(pkg): Boolean` now returns `false` cleanly if an app isn't installed (e.g., on the emulator), falling back gracefully to WP 8.1 demo screens!
+  - Rebuilt `:app:assembleDebug` cleanly in **15s** and installed/verified on `emulator-5554`.
+- **What worked:**
+  - `dumpsys usagestats` caught **`app.morphe.android.youtube`** (instead of stock YouTube) plus missed heavy hitters **Gmail** & **Snapchat**.
+  - Sidekit's Sideport engine is super clean (~20 compact MIT Kotlin files + JSON recipes) — ready to adapt into `:ui-model`, `:interpreter`, `:recipes`, `:bridge`, `:a11y-engine`!
+- **What failed / gotchas:**
+  - Real phone `00120647Y003635` disconnected right before the second `adb install` (`adb: device '00120647Y003635' not found`) — reinstall `app/build/outputs/apk/debug/app-debug.apk` (+ `pm clear com.tiles.app` or `reset start layout` in Settings) once plugged back in!
+  - Never wrap/project UPI/banking apps (`com.google.android.apps.nbu.paisa.user`, `com.fampay.in`, `net.one97.paytm`), camera, maps, or Morphe YouTube — keep those in `Original` mode.
+- **What NOT to do:**
+  - **Do NOT** commit `upstream/Sidekit/` (gitignored nested repo).
+  - **Do NOT** omit `docs/SIDEKIT_MIT_LICENSE.txt` when reusing Sidekit code.
+  - **Do NOT** unlock bootloader, root, or flash CMF Phone 1 (`00120647Y003635`) until ALL emulator checks pass, stock Nothing OS 4.1 restore package + off-device backup are verified, AND human explicitly approves.
+- **Current state:**
+  - APK built clean (`app/build/outputs/apk/debug/app-debug.apk`, real CMF Phone 1 package IDs wired).
+  - `upstream/Sidekit/` (MIT) ready locally; `docs/SIDEKIT_MIT_LICENSE.txt` & `docs/TOP_APPS_RECIPES.md` added.
+  - Emulator `Tiles_API_36_Root` (`emulator-5554`): updated with real-apps Start screen + full system-wide WP 8.1 stack.
+  - Real phone: `00120647Y003635` disconnected mid-turn, bootloader **LOCKED** and untouched.
+- **Exact next steps:**
+  1. Port Sideport's core MIT engine (`UiNode`, `Recipe`, `RecipeJson`, `Interpreter`, `ListStitcher`, `Bridge`, `PortedApps`, `SideportService` + WP 8.1 Compose projection renderer) into **Tiles** (`:sideport-engine` or `:a11y-engine`)!
+  2. Write Batch 1 WP 8.1 JSON recipes: **`com.google.android.keep`**, **`com.reddit.frontpage`**, **`com.google.android.apps.messaging`**, and **`com.whatsapp`**.
+  3. Install updated `app-debug.apk` on CMF Phone 1 (`00120647Y003635`) once reconnected so all 18 real apps launch from the Start tiles!
+  4. Finish emulator polish: Volume Dialog white icons, settled single-line WP 8.1 Lock Screen / Glance, and `DefaultTransitionHandler` global 3D Turnstile.
+  5. *(End of Session 18)*

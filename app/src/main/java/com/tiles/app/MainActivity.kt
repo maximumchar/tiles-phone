@@ -240,8 +240,9 @@ class MainActivity : ComponentActivity() {
                                             editingTileId = null
                                         },
                                         onTileLaunched = { tile ->
+                                            val pkg = tile.androidPackage
                                             when {
-                                                tile.androidPackage != null -> launchPackage(tile.androidPackage!!)
+                                                pkg != null && launchPackage(pkg) -> Unit
                                                 tile.targetScreen == "settings" -> route = ShellRoute.Settings
                                                 tile.targetScreen == "all_apps" -> route = ShellRoute.AllApps
                                                 tile.targetScreen.startsWith("demo:") -> {
@@ -401,12 +402,11 @@ class MainActivity : ComponentActivity() {
             .filter { it.packageName != packageName }
     }
 
-    private fun launchPackage(pkg: String) {
-        val intent = packageManager.getLaunchIntentForPackage(pkg)
-        if (intent != null) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(intent)
-        }
+    private fun launchPackage(pkg: String): Boolean {
+        val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+        return true
     }
 
     private fun expandNativeControlCenter() {
